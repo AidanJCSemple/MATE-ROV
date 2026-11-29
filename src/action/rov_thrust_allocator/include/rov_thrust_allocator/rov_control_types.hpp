@@ -21,9 +21,8 @@
 #ifndef ROV_THRUST_ALLOCATOR__ROV_CONTROL_TYPES_HPP_
 #define ROV_THRUST_ALLOCATOR__ROV_CONTROL_TYPES_HPP_
 
-#include <Eigen/Dense>
-
 #include <cstdint>
+#include <Eigen/Dense>
 #include <string>
 #include <vector>
 
@@ -58,18 +57,18 @@ struct Wrench6DoF
 struct ThrusterSpec
 {
   std::string name;
-  Eigen::Vector3d position;     // [x, y, z] offset from the centre of gravity (m)
+  Eigen::Vector3d position;  // [x, y, z] offset from the centre of gravity (m)
   Eigen::Vector3d orientation;  // Direction the thruster pushes the vehicle at positive command
-  double max_forward_thrust;    // Max positive thrust (N)
-  double max_reverse_thrust;    // Max negative thrust (N, stored as a positive magnitude)
-  std::string group = "all";    // Desaturation group, used only with per-group desaturation
+  double max_forward_thrust;  // Max positive thrust (N)
+  double max_reverse_thrust;  // Max negative thrust (N, stored as a positive magnitude)
+  std::string group = "all";  // Desaturation group, used only with per-group desaturation
 };
 
 // 3. Normalized command output for the ESCs / hardware interface.
 struct ThrusterCommand
 {
   std::vector<double> normalized_thrust;  // Clamped [-1.0, 1.0]
-  std::vector<uint16_t> pwm_us;           // Mapped [1100, 1900] us
+  std::vector<uint16_t> pwm_us;  // Mapped [1100, 1900] us
   bool is_saturated = false;
 };
 

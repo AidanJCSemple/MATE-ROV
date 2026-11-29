@@ -29,7 +29,13 @@ THRUSTERS = os.path.join(
     PKG, "..", "..", "action", "rov_thrust_allocator", "config", "thrusters.yaml"
 )
 JERRY_ALLOCATOR = os.path.join(
-    PKG, "..", "..", "interfacing", "thrust_allocator", "config", "thrust_allocator.yaml"
+    PKG,
+    "..",
+    "..",
+    "interfacing",
+    "thrust_allocator",
+    "config",
+    "thrust_allocator.yaml",
 )
 JERRY_DRIVER = os.path.join(
     PKG, "..", "..", "interfacing", "thruster_driver", "config", "thruster_driver.yaml"
@@ -90,7 +96,9 @@ def test_model_gets_a_thruster_system_per_thruster(thrusters):
     model = [m for m in ET.fromstring(sdf).iter("model") if m.get("name") == "rov"][0]
     joints = {j.get("name"): j for j in model.findall("joint")}
     systems = [
-        p for p in model.findall("plugin") if p.get("name") == "gz::sim::systems::Thruster"
+        p
+        for p in model.findall("plugin")
+        if p.get("name") == "gz::sim::systems::Thruster"
     ]
     assert len(systems) == len(thrusters)
     for t in thrusters:
@@ -110,5 +118,7 @@ def test_positions_are_from_the_centre_of_gravity(thrusters):
 def test_bridge_entries(thrusters):
     entries = thr.bridge_entries(thrusters)
     assert len(entries) == 6
-    assert entries[0]["gz_topic_name"] == "/model/rov/joint/T1_front_left_joint/cmd_thrust"
+    assert (
+        entries[0]["gz_topic_name"] == "/model/rov/joint/T1_front_left_joint/cmd_thrust"
+    )
     assert all(e["direction"] == "ROS_TO_GZ" for e in entries)

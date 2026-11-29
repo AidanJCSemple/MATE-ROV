@@ -1,6 +1,7 @@
 # MATE 2027 Task 2.6 (Technical Difficulties): surface on our own after topside goes silent.
 # On the robot, thruster_driver's pilot/estop input must be remapped to rov/estop, so this node
 # can keep the thrusters alive while it surfaces (see src/comms_loss_node.cpp).
+---
 comms_loss_node:
   ros__parameters:
     link_timeout_s: 1.0      # topside silent this long = communications lost

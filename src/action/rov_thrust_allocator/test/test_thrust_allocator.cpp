@@ -17,6 +17,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <vector>
 
@@ -155,8 +156,7 @@ TEST(ThrustAllocator, GlobalDesaturationAlsoWeakensHeave)
   ThrustAllocator per_group(specs, Desaturation::kPerGroup);
   Wrench6DoF hard_yaw_and_dive{0, 0, -40.0, 0, 0, 100.0};
   double heave_global = global.wrenchFor(forces(specs, global.compute(hard_yaw_and_dive).normalized_thrust))[2];
-  double heave_group =
-    per_group.wrenchFor(forces(specs, per_group.compute(hard_yaw_and_dive).normalized_thrust))[2];
+  double heave_group = per_group.wrenchFor(forces(specs, per_group.compute(hard_yaw_and_dive).normalized_thrust))[2];
   EXPECT_GT(heave_global, -40.0 + 1.0);  // diving thrust lost to the yaw saturation
   EXPECT_NEAR(heave_group, -40.0, 1e-6);
 }

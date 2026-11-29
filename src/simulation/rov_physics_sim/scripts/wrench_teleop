@@ -97,7 +97,10 @@ class Publishers:
         self.dock_abort = node.create_publisher(Empty, "autonomy/dock/abort", reliable)
         self.dock_state = ""
         node.create_subscription(
-            String, "autonomy/dock/state", lambda m: setattr(self, "dock_state", m.data), reliable
+            String,
+            "autonomy/dock/state",
+            lambda m: setattr(self, "dock_state", m.data),
+            reliable,
         )
 
     def set_hold(self, which, on):
@@ -130,7 +133,9 @@ def demo(node, pub):
         wrench(node, pub, (0, 0, 0, 0), 0)
         rclpy.spin_once(node, timeout_sec=0.05)
     for seconds, *cmd in DEMO:
-        print(f"surge {cmd[0]:+.1f}  sway {cmd[1]:+.1f}  heave {cmd[2]:+.1f}  yaw {cmd[3]:+.1f}")
+        print(
+            f"surge {cmd[0]:+.1f}  sway {cmd[1]:+.1f}  heave {cmd[2]:+.1f}  yaw {cmd[3]:+.1f}"
+        )
         end = time.monotonic() + seconds
         while time.monotonic() < end:
             wrench(node, pub, cmd, 1.0)
@@ -156,7 +161,9 @@ def keyboard(node, pub, hold):
                 print(f"docking: {last_dock_state}")
                 if auto and last_dock_state.startswith(("DONE", "FAILED")):
                     auto = False
-                    gripped = False  # the program let go of the payload, or it's done trying
+                    gripped = (
+                        False  # the program let go of the payload, or it's done trying
+                    )
                     print("pilot has control")
             if select.select([sys.stdin], [], [], 0.05)[0]:
                 k = sys.stdin.read(1).lower()
@@ -204,8 +211,12 @@ def keyboard(node, pub, hold):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--demo", action="store_true", help="fly a scripted tour instead")
-    parser.add_argument("--hold", type=float, default=0.5, help="seconds each key press lasts")
+    parser.add_argument(
+        "--demo", action="store_true", help="fly a scripted tour instead"
+    )
+    parser.add_argument(
+        "--hold", type=float, default=0.5, help="seconds each key press lasts"
+    )
     args, ros_args = parser.parse_known_args()
     rclpy.init(args=ros_args)
     node = rclpy.create_node("wrench_teleop")

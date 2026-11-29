@@ -34,7 +34,7 @@
 
 #include "rov_thrust_allocator/thrust_allocator.hpp"
 
-using namespace std::chrono_literals;
+using std::chrono_literals::operator""ms;
 
 class ThrustAllocatorNode : public rclcpp::Node
 {

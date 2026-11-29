@@ -49,9 +49,20 @@ public:
   /// Forget the target and integral, e.g. after the depth sensor went quiet.
   void reset();
 
-  bool has_target() const {return has_target_;}
-  double target() const {return target_;}
-  bool holding() const {return holding_;}
+  bool has_target() const
+  {
+    return has_target_;
+  }
+
+  double target() const
+  {
+    return target_;
+  }
+
+  bool holding() const
+  {
+    return holding_;
+  }
 
 private:
   DepthGains gains_;

@@ -46,7 +46,9 @@ BUCKET_H = 0.36
 PIPE_BELOW = 0.25  # how far the 2-inch pipe sticks out under the bucket
 PIPE_TIP = (0.0, 0.0, -PIPE_BELOW)  # the end with the AprilTag
 UBOLT = (0.0, 0.0, BUCKET_H + 0.04)  # where the ROV holds it
-PAYLOAD_MASS = 1.95  # kg; with ~1.3 L of plastic that is ~6 N in water, under MATE's 10 N
+PAYLOAD_MASS = (
+    1.95  # kg; with ~1.3 L of plastic that is ~6 N in water, under MATE's 10 N
+)
 
 # Where the ROV holds the U-bolt, in base_link: under the front of the frame.
 GRIPPER = (0.20, 0.0, -0.17)
@@ -69,7 +71,7 @@ def _box(name, size, pos, yaw=0.0, color="0.95 0.95 0.95 1", collide=True):
     geom = f"<geometry><box><size>{_v(size)}</size></box></geometry>"
     col = f'<collision name="{name}_c">{pose}{geom}</collision>' if collide else ""
     return (
-        f"{col}<visual name=\"{name}_v\">{pose}{geom}"
+        f'{col}<visual name="{name}_v">{pose}{geom}'
         f"<material><ambient>{color}</ambient><diffuse>{color}</diffuse></material></visual>"
     )
 
@@ -81,7 +83,11 @@ def _ring(name, r_mid, wall, height, z_mid, n=12, color="0.95 0.95 0.95 1"):
         _box(
             f"{name}_{k}",
             (wall, chord, height),
-            (r_mid * math.cos(2 * math.pi * k / n), r_mid * math.sin(2 * math.pi * k / n), z_mid),
+            (
+                r_mid * math.cos(2 * math.pi * k / n),
+                r_mid * math.sin(2 * math.pi * k / n),
+                z_mid,
+            ),
             2 * math.pi * k / n,
             color,
         )
@@ -94,7 +100,9 @@ def docking_bay_sdf(config, camera=True):
     floor = -config["pool"]["depth"]
     base = 0.0213  # 1/2-inch PVC
     parts = (
-        _ring("port", (PORT_OD + PORT_ID) / 4, WALL / 2, h - base, base + (h - base) / 2)
+        _ring(
+            "port", (PORT_OD + PORT_ID) / 4, WALL / 2, h - base, base + (h - base) / 2
+        )
         + _box("base_x", (0.48, base, base), (0, 0, base / 2))
         + _box("base_y", (base, 0.48, base), (0, 0, base / 2))
     )
@@ -129,11 +137,20 @@ def payload_pose(rov_pose):
     gx, gy, gz = GRIPPER
     ux, uy, uz = UBOLT
     c, s = math.cos(yaw), math.sin(yaw)
-    return (x + c * gx - s * gy - ux, y + s * gx + c * gy - uy, z + gz - uz, 0.0, 0.0, yaw)
+    return (
+        x + c * gx - s * gy - ux,
+        y + s * gx + c * gy - uy,
+        z + gz - uz,
+        0.0,
+        0.0,
+        yaw,
+    )
 
 
 TAG_FACE = 0.06  # the AprilTag print on the pipe's end, white border included (m)
-TAG_SIZE = TAG_FACE * 8 / 10  # its black square, what AprilTag detectors call the tag size
+TAG_SIZE = (
+    TAG_FACE * 8 / 10
+)  # its black square, what AprilTag detectors call the tag size
 
 
 def payload_sdf(pose, tag_texture=None):
@@ -148,20 +165,43 @@ def payload_sdf(pose, tag_texture=None):
     parts = (
         _box("wall_n", (BUCKET_D, t, BUCKET_H), (0, r, BUCKET_H / 2), color=orange)
         + _box("wall_s", (BUCKET_D, t, BUCKET_H), (0, -r, BUCKET_H / 2), color=orange)
-        + _box("wall_e", (t, BUCKET_D - 2 * t, BUCKET_H), (r, 0, BUCKET_H / 2), color=orange)
-        + _box("wall_w", (t, BUCKET_D - 2 * t, BUCKET_H), (-r, 0, BUCKET_H / 2), color=orange)
-        + _box("bottom", (BUCKET_D - 2 * t, BUCKET_D - 2 * t, t), (0, 0, t / 2), color=orange)
+        + _box(
+            "wall_e",
+            (t, BUCKET_D - 2 * t, BUCKET_H),
+            (r, 0, BUCKET_H / 2),
+            color=orange,
+        )
+        + _box(
+            "wall_w",
+            (t, BUCKET_D - 2 * t, BUCKET_H),
+            (-r, 0, BUCKET_H / 2),
+            color=orange,
+        )
+        + _box(
+            "bottom",
+            (BUCKET_D - 2 * t, BUCKET_D - 2 * t, t),
+            (0, 0, t / 2),
+            color=orange,
+        )
         # the 2-inch pipe as four staves, so it is open and fills with water
         + _box("pipe_n", (po, pw, pipe_len), (0, (po - pw) / 2, pipe_mid))
         + _box("pipe_s", (po, pw, pipe_len), (0, -(po - pw) / 2, pipe_mid))
         + _box("pipe_e", (pw, po - 2 * pw, pipe_len), ((po - pw) / 2, 0, pipe_mid))
         + _box("pipe_w", (pw, po - 2 * pw, pipe_len), (-(po - pw) / 2, 0, pipe_mid))
         # the U-bolt the ROV holds: visual only
-        + _box("ubolt", (0.06, 0.01, 0.08), (0, 0, BUCKET_H + 0.04), color="0.7 0.7 0.7 1", collide=False)
+        + _box(
+            "ubolt",
+            (0.06, 0.01, 0.08),
+            (0, 0, BUCKET_H + 0.04),
+            color="0.7 0.7 0.7 1",
+            collide=False,
+        )
     )
     # The AprilTag on the pipe's end, facing down at the docking camera: visual only
     tag_pose = f"<pose>0 0 {-PIPE_BELOW - 0.001:.4f} 0 0 0</pose>"
-    tag_geom = f"<geometry><box><size>{TAG_FACE} {TAG_FACE} 0.002</size></box></geometry>"
+    tag_geom = (
+        f"<geometry><box><size>{TAG_FACE} {TAG_FACE} 0.002</size></box></geometry>"
+    )
     if tag_texture:
         tag_mat = (
             "<material><ambient>1 1 1 1</ambient><diffuse>1 1 1 1</diffuse>"
@@ -218,29 +258,33 @@ def inserted(tip, bay_xy, top_z, tolerance=None):
 
 def bridge_entries(payload=True, camera=True):
     """ros_gz_bridge entries for the payload's pose, the gripper and the docking camera."""
-    entries = [] if not payload else [
-        {
-            "ros_topic_name": "/sim/payload/ground_truth",
-            "gz_topic_name": "/model/cargo_payload/odometry",
-            "ros_type_name": "nav_msgs/msg/Odometry",
-            "gz_type_name": "gz.msgs.Odometry",
-            "direction": "GZ_TO_ROS",
-        },
-        {
-            "ros_topic_name": "/sim/gripper/attach",
-            "gz_topic_name": "/sim/gripper/attach",
-            "ros_type_name": "std_msgs/msg/Empty",
-            "gz_type_name": "gz.msgs.Empty",
-            "direction": "ROS_TO_GZ",
-        },
-        {
-            "ros_topic_name": "/sim/gripper/detach",
-            "gz_topic_name": "/sim/gripper/detach",
-            "ros_type_name": "std_msgs/msg/Empty",
-            "gz_type_name": "gz.msgs.Empty",
-            "direction": "ROS_TO_GZ",
-        },
-    ]
+    entries = (
+        []
+        if not payload
+        else [
+            {
+                "ros_topic_name": "/sim/payload/ground_truth",
+                "gz_topic_name": "/model/cargo_payload/odometry",
+                "ros_type_name": "nav_msgs/msg/Odometry",
+                "gz_type_name": "gz.msgs.Odometry",
+                "direction": "GZ_TO_ROS",
+            },
+            {
+                "ros_topic_name": "/sim/gripper/attach",
+                "gz_topic_name": "/sim/gripper/attach",
+                "ros_type_name": "std_msgs/msg/Empty",
+                "gz_type_name": "gz.msgs.Empty",
+                "direction": "ROS_TO_GZ",
+            },
+            {
+                "ros_topic_name": "/sim/gripper/detach",
+                "gz_topic_name": "/sim/gripper/detach",
+                "ros_type_name": "std_msgs/msg/Empty",
+                "gz_type_name": "gz.msgs.Empty",
+                "direction": "ROS_TO_GZ",
+            },
+        ]
+    )
     if camera:
         entries += [
             {

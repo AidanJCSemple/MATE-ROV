@@ -25,7 +25,10 @@ class ToyRov:
     def __init__(self, x=0.15, y=-0.10, z=1.2, depth=-3.0, sink=-4.0):
         self.x, self.y, self.z, self.depth, self.sink = x, y, z, depth, sink
         a = math.radians(30)
-        self.m = ((math.cos(a), math.sin(a)), (math.sin(a), -math.cos(a)))  # rotation + mirror
+        self.m = (
+            (math.cos(a), math.sin(a)),
+            (math.sin(a), -math.cos(a)),
+        )  # rotation + mirror
 
     def step(self, force, dt):
         fx, fy, fz = force
@@ -62,7 +65,9 @@ def test_docks_with_an_unknown_mirrored_camera():
     assert logic.state == "DONE", logic.message
     x, y, z = released
     assert math.hypot(x, y) < DockingSettings().release_xy
-    assert z == pytest.approx(DockingSettings().hover_height, abs=DockingSettings().release_z)
+    assert z == pytest.approx(
+        DockingSettings().hover_height, abs=DockingSettings().release_z
+    )
 
 
 def test_fails_if_the_pipe_does_not_go_in():

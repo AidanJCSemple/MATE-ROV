@@ -50,8 +50,12 @@ class Thruster:
     direction: tuple  # unit vector the vehicle is pushed along at positive thrust
     max_forward: float  # N
     max_reverse: float  # N, positive magnitude
-    reversed: bool = False  # thruster_driver flips this thruster's force before the curve
-    curve_pulse_us: list = field(default_factory=list)  # thruster_driver's curve, or empty
+    reversed: bool = (
+        False  # thruster_driver flips this thruster's force before the curve
+    )
+    curve_pulse_us: list = field(
+        default_factory=list
+    )  # thruster_driver's curve, or empty
     curve_force_n: list = field(default_factory=list)
 
     @property
@@ -101,7 +105,14 @@ def _unit(v):
     return tuple(x / n for x in v)
 
 
-NAMES_6 = ["front_left", "front_right", "rear_left", "rear_right", "vert_left", "vert_right"]
+NAMES_6 = [
+    "front_left",
+    "front_right",
+    "rear_left",
+    "rear_right",
+    "vert_left",
+    "vert_right",
+]
 
 
 def load(allocator_path, driver_path=None):

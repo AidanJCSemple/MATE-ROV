@@ -25,7 +25,9 @@
 // - an explicit e-stop from topside always wins, before or after the link drops;
 // - if this node dies, the driver hears nothing and holds every thruster at neutral, as before.
 
+#include <chrono>
 #include <memory>
+#include <string>
 
 #include "geometry_msgs/msg/wrench_stamped.hpp"
 #include "nav_msgs/msg/odometry.hpp"
@@ -59,14 +61,15 @@ public:
     lights_pub_ = create_publisher<std_msgs::msg::Bool>("rov/signal_lights", reliable);
     state_pub_ = create_publisher<std_msgs::msg::String>("rov/comms_state", reliable);
 
-    topside_sub_ = create_subscription<std_msgs::msg::Bool>(
-      "pilot/estop", reliable, [this](std_msgs::msg::Bool::ConstSharedPtr m) {
+    topside_sub_ =
+      create_subscription<std_msgs::msg::Bool>("pilot/estop", reliable, [this](std_msgs::msg::Bool::ConstSharedPtr m) {
         logic_.on_topside(now().seconds(), m->data);
         estop_pub_->publish(*m);  // pass topside's word straight through
       });
     depth_sub_ = create_subscription<nav_msgs::msg::Odometry>(
-      "/sensors/depth", rclcpp::QoS(10),
-      [this](nav_msgs::msg::Odometry::ConstSharedPtr m) { logic_.on_depth(now().seconds(), m->pose.pose.position.z); });
+      "/sensors/depth", rclcpp::QoS(10), [this](nav_msgs::msg::Odometry::ConstSharedPtr m) {
+        logic_.on_depth(now().seconds(), m->pose.pose.position.z);
+      });
     timer_ = create_wall_timer(std::chrono::milliseconds(50), [this]() { tick(); });
   }
 

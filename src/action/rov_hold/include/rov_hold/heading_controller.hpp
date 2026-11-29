@@ -45,9 +45,20 @@ public:
   double update(double t, double yaw_rate, double pilot_yaw, bool enabled);
 
   /// The integrated heading (rad, wrapped to [-pi, pi]), from the first reading.
-  double heading() const {return heading_;}
-  bool holding() const {return holding_;}
-  double target() const {return target_;}
+  double heading() const
+  {
+    return heading_;
+  }
+
+  bool holding() const
+  {
+    return holding_;
+  }
+
+  double target() const
+  {
+    return target_;
+  }
 
   /// Wraps an angle to [-pi, pi].
   static double wrap(double a);

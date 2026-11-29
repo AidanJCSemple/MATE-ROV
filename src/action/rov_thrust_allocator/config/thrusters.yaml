@@ -19,6 +19,7 @@
 #   4.6 kgf (45 N) reverse at 24 V; the real limits depend on the supply voltage we pick.
 # - Push direction depends on each propeller's handedness (CW/CCW), still TBD with Mech.
 
+---
 thrust_allocator_node:
   ros__parameters:
     thruster_names: [T1_front_left, T2_front_right, T3_rear_left, T4_rear_right, T5_vert_left, T6_vert_right]

@@ -33,12 +33,19 @@ def test_altitude_level_and_tilted():
     assert sensors.altitude((0, 0, -2.0), LEVEL, FLOOR) == pytest.approx(3.18)
     # Pitched 20 degrees, the slanted beam is longer
     q = sensors.quat_from_rpy(0.0, math.radians(20), 0.0)
-    assert sensors.altitude((0, 0, -2.0), q, FLOOR) == pytest.approx(3.18 / math.cos(math.radians(20)))
+    assert sensors.altitude((0, 0, -2.0), q, FLOOR) == pytest.approx(
+        3.18 / math.cos(math.radians(20))
+    )
 
 
 def test_altitude_out_of_range_or_looking_up():
-    assert sensors.altitude((0, 0, FLOOR + 0.1), LEVEL, FLOOR) is None  # under the Ping2's 0.3 m minimum
-    assert sensors.altitude((0, 0, -2.0), sensors.quat_from_rpy(math.pi, 0, 0), FLOOR) is None
+    assert (
+        sensors.altitude((0, 0, FLOOR + 0.1), LEVEL, FLOOR) is None
+    )  # under the Ping2's 0.3 m minimum
+    assert (
+        sensors.altitude((0, 0, -2.0), sensors.quat_from_rpy(math.pi, 0, 0), FLOOR)
+        is None
+    )
 
 
 def test_accelerometer_reads_gravity_up_at_rest():

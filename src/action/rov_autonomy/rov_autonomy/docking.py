@@ -50,11 +50,17 @@ from dataclasses import dataclass, field
 @dataclass
 class DockingSettings:
     search_z: float = -3.4  # base_link depth (m) to dive to: puts a held payload's tag ~0.85 m over the camera
-    descend_force: float = 8.0  # N, diving to search_z: gently, a hard dive tilts and drifts the ROV
+    descend_force: float = (
+        8.0  # N, diving to search_z: gently, a hard dive tilts and drifts the ROV
+    )
     search_timeout: float = 20.0  # s at search_z without a steady tag before giving up
     seen_for: float = 1.0  # s of continuous detections that count as "found"
-    tag_timeout: float = 1.0  # s without a detection that count as "not seen" (a small tag drops frames)
-    lost_timeout: float = 4.0  # s without a detection, once docking has begun, before giving up
+    tag_timeout: float = (
+        1.0  # s without a detection that count as "not seen" (a small tag drops frames)
+    )
+    lost_timeout: float = (
+        4.0  # s without a detection, once docking has begun, before giving up
+    )
     # The camera sees out through the 4-inch port only: a cone of about +-9 degrees, so at 0.85 m the
     # tag must stay within ~0.14 m of the axis. The calibration pushes are kept small for that.
     probe_force: float = 3.0  # N for each calibration push
@@ -62,7 +68,9 @@ class DockingSettings:
     steady_speed: float = 0.015  # m/s: the tag counts as still below this
     steady_time: float = 0.5  # s it must stay still before a position is recorded
     settle_max: float = 8.0  # s to wait for stillness before recording anyway
-    min_probe_move: float = 0.01  # m the tag must move per push, or the calibration failed
+    min_probe_move: float = (
+        0.01  # m the tag must move per push, or the calibration failed
+    )
     kp_xy: float = 15.0  # N per m of tag offset
     ki_xy: float = 0.75  # N per m*s
     kd_xy: float = 40.0  # N per m/s of tag motion
@@ -73,11 +81,17 @@ class DockingSettings:
     max_z: float = 20.0
     lower_rate: float = 0.08  # m/s the height target comes down while centred
     centred: float = 0.03  # m: lowering only while the tag is this close to the axis
-    hover_height: float = 0.37  # m of tag above the camera at release: rim (0.31) + 6 cm
-    release_xy: float = 0.007  # m off-axis allowed at release (the pipe has ~2 cm clearance)
+    hover_height: float = (
+        0.37  # m of tag above the camera at release: rim (0.31) + 6 cm
+    )
+    release_xy: float = (
+        0.007  # m off-axis allowed at release (the pipe has ~2 cm clearance)
+    )
     release_z: float = 0.03  # m from hover_height allowed at release
     settle_time: float = 1.0  # s centred and steady before letting go
-    inserted_height: float = 0.25  # m: a tag below this after release means the pipe is in the port
+    inserted_height: float = (
+        0.25  # m: a tag below this after release means the pipe is in the port
+    )
     confirm_time: float = 5.0  # s to wait for the drop
     backoff_force: float = 15.0  # N up after release
     backoff_time: float = 4.0  # s
@@ -135,9 +149,15 @@ class DockingLogic:
         tag = _Tag(t, x, y, z)
         if self._tag and t > self._tag.t:
             dt = t - self._tag.t
-            raw = ((x - self._tag.x) / dt, (y - self._tag.y) / dt, (z - self._tag.z) / dt)
+            raw = (
+                (x - self._tag.x) / dt,
+                (y - self._tag.y) / dt,
+                (z - self._tag.z) / dt,
+            )
             a = min(1.0, dt / 0.3)  # low-pass: detections jitter by a few mm
-            self._vel = tuple(self._vel[i] + a * (raw[i] - self._vel[i]) for i in range(3))
+            self._vel = tuple(
+                self._vel[i] + a * (raw[i] - self._vel[i]) for i in range(3)
+            )
         if self._tag is None or t - self._tag.t > self.s.tag_timeout:
             self._seen_since = t
             self._vel = (0.0, 0.0, 0.0)
@@ -157,7 +177,10 @@ class DockingLogic:
 
     def _body_from_image(self, ex, ey):
         """Body-frame (surge, sway) displacement that moves the tag by (ex, ey) in the image."""
-        (a, c), (b, d) = self._ux, self._uy  # columns: image motion per unit surge, per unit sway
+        (a, c), (b, d) = (
+            self._ux,
+            self._uy,
+        )  # columns: image motion per unit surge, per unit sway
         det = a * d - b * c
         return ((d * ex - b * ey) / det, (-c * ex + a * ey) / det)
 
@@ -188,16 +211,31 @@ class DockingLogic:
             if self._tag_fresh(t) and t - self._seen_since > s.seen_for:
                 self._start_calibration(t)
             elif el > s.search_timeout:
-                self._go("FAILED", t, "no tag in view: put the ROV over the docking bay and try again")
+                self._go(
+                    "FAILED",
+                    t,
+                    "no tag in view: put the ROV over the docking bay and try again",
+                )
             # hold the depth: a small push against the drift, the hold node isn't steering heave now
-            fz = 0.0 if depth_z is None else self._clamp(40.0 * (s.search_z - depth_z), 10.0)
+            fz = (
+                0.0
+                if depth_z is None
+                else self._clamp(40.0 * (s.search_z - depth_z), 10.0)
+            )
             return Output(self.state, force=(0.0, 0.0, fz), message=self.message)
 
         if st == "BACKOFF":  # the payload is in the port: the tag no longer matters
             if el > s.backoff_time:
-                self._go("DONE", t, "docked: the payload is in the port, pilot has control")
+                self._go(
+                    "DONE", t, "docked: the payload is in the port, pilot has control"
+                )
                 return Output(self.state, release=True, message=self.message)
-            return Output(st, force=(0.0, 0.0, s.backoff_force), release=True, message=self.message)
+            return Output(
+                st,
+                force=(0.0, 0.0, s.backoff_force),
+                release=True,
+                message=self.message,
+            )
 
         tag = self._tag
         if not self._tag_fresh(t):
@@ -208,7 +246,11 @@ class DockingLogic:
             if st == "CONFIRM":
                 return Output(st, release=True, message=self.message)
             # the stale reading says nothing new: keep the learned hover force, don't integrate on it
-            return Output(st, force=(0.0, 0.0, self._clamp(self._iz, s.max_z)), message=self.message)
+            return Output(
+                st,
+                force=(0.0, 0.0, self._clamp(self._iz, s.max_z)),
+                message=self.message,
+            )
 
         if st == "CALIBRATE":
             # settle, record; push surge, settle, record; push sway, settle, record. Settling
@@ -218,14 +260,24 @@ class DockingLogic:
             pel = t - self._phase_t
             if self._phase in ("push_x", "push_y"):
                 if pel < s.probe_time:
-                    f = (s.probe_force, 0.0) if self._phase == "push_x" else (0.0, s.probe_force)
+                    f = (
+                        (s.probe_force, 0.0)
+                        if self._phase == "push_x"
+                        else (0.0, s.probe_force)
+                    )
                     return Output(st, force=(f[0], f[1], fz), message=self.message)
                 self._next_phase(t)
                 return hold
             # a settle phase
-            still = math.hypot(self._vel[0], self._vel[1]) < s.steady_speed and abs(self._vel[2]) < s.steady_speed
+            still = (
+                math.hypot(self._vel[0], self._vel[1]) < s.steady_speed
+                and abs(self._vel[2]) < s.steady_speed
+            )
             self._still_since = (self._still_since or t) if still else None
-            if not (still and t - self._still_since >= s.steady_time) and pel < s.settle_max:
+            if (
+                not (still and t - self._still_since >= s.steady_time)
+                and pel < s.settle_max
+            ):
                 return hold
             self._probe.append((tag.x, tag.y))
             if len(self._probe) < 3:
@@ -235,12 +287,20 @@ class DockingLogic:
             (x0, y0), (x1, y1), (x2, y2) = self._probe
             ux, uy = (x1 - x0, y1 - y0), (x2 - x1, y2 - y1)
             if math.hypot(*ux) < s.min_probe_move or math.hypot(*uy) < s.min_probe_move:
-                self._go("FAILED", t, "the tag barely moved when pushed: is the payload held?")
+                self._go(
+                    "FAILED",
+                    t,
+                    "the tag barely moved when pushed: is the payload held?",
+                )
                 return Output(self.state, message=self.message)
             nx, ny = math.hypot(*ux), math.hypot(*uy)
             self._ux, self._uy = (ux[0] / nx, ux[1] / nx), (uy[0] / ny, uy[1] / ny)
             if abs(self._ux[0] * self._uy[1] - self._ux[1] * self._uy[0]) < 0.5:
-                self._go("FAILED", t, "surge and sway moved the tag the same way: calibration unclear")
+                self._go(
+                    "FAILED",
+                    t,
+                    "surge and sway moved the tag the same way: calibration unclear",
+                )
                 return Output(self.state, message=self.message)
             self._go("ALIGN", t, "centring the pipe over the port and lowering it")
             return Output(self.state, force=(0.0, 0.0, fz), message=self.message)
@@ -258,7 +318,9 @@ class DockingLogic:
             )
             self._steady_since = (self._steady_since or t) if ready else None
             if ready and t - self._steady_since >= s.settle_time:
-                self._go("CONFIRM", t, "released: waiting for the pipe to drop into the port")
+                self._go(
+                    "CONFIRM", t, "released: waiting for the pipe to drop into the port"
+                )
                 return Output(self.state, release=True, message=self.message)
             return Output(st, force=(fx, fy, fz), message=self.message)
 
@@ -285,7 +347,9 @@ class DockingLogic:
 
     def _centre(self, tag, dt):
         s = self.s
-        bx, by = self._body_from_image(-tag.x, -tag.y)  # move the tag to the image centre
+        bx, by = self._body_from_image(
+            -tag.x, -tag.y
+        )  # move the tag to the image centre
         vx, vy = self._body_from_image(self._vel[0], self._vel[1])
         self._ix = self._clamp(self._ix + s.ki_xy * bx * dt, 2.0)
         self._iy = self._clamp(self._iy + s.ki_xy * by * dt, 2.0)

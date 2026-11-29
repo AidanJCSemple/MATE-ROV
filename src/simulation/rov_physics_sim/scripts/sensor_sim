@@ -49,7 +49,9 @@ class SensorSim(Node):
         self.noise = p("noise", True).value
         self.bar30_offset = tuple(p("bar30_offset", [0.0, 0.0, 0.0]).value)
         self.ping2_offset = tuple(p("ping2_offset", [0.0, 0.0, -0.14]).value)
-        self.depth_stddev = p("depth_stddev", 0.02).value  # bar30_node's default variance, 0.0004 m^2
+        self.depth_stddev = p(
+            "depth_stddev", 0.02
+        ).value  # bar30_node's default variance, 0.0004 m^2
         self.altitude_stddev = p("altitude_stddev", 0.01).value  # plus 0.5 % of range
         self.gyro_stddev = p("gyro_stddev", 0.005).value
         # Gyro bias: a calibrated MEMS gyro (the D435i's BMI055) still starts a few mrad/s off and
@@ -68,9 +70,11 @@ class SensorSim(Node):
 
         tf = TransformStamped()
         tf.header.frame_id, tf.child_frame_id = "base_link", "ping2_link"
-        tf.transform.translation.x, tf.transform.translation.y, tf.transform.translation.z = (
-            self.ping2_offset
-        )
+        (
+            tf.transform.translation.x,
+            tf.transform.translation.y,
+            tf.transform.translation.z,
+        ) = self.ping2_offset
         q = sensors.quat_from_rpy(0.0, math.pi / 2, 0.0)  # Range's +x pointing down
         r = tf.transform.rotation
         r.x, r.y, r.z, r.w = q
@@ -86,7 +90,12 @@ class SensorSim(Node):
 
     def on_truth(self, msg):
         pose, twist = msg.pose.pose, msg.twist.twist
-        q = (pose.orientation.x, pose.orientation.y, pose.orientation.z, pose.orientation.w)
+        q = (
+            pose.orientation.x,
+            pose.orientation.y,
+            pose.orientation.z,
+            pose.orientation.w,
+        )
         pos = (pose.position.x, pose.position.y, pose.position.z)
         t = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
         v_world = sensors.rotate(q, (twist.linear.x, twist.linear.y, twist.linear.z))
@@ -95,7 +104,9 @@ class SensorSim(Node):
             raw = tuple((v_world[i] - self.prev[1][i]) / dt for i in range(3))
             # Differencing a 50 Hz velocity is noisy; a light low-pass keeps it believable
             self.accel = tuple(0.7 * self.accel[i] + 0.3 * raw[i] for i in range(3))
-            self.gyro_bias = [b + self.n(self.gyro_bias_walk * math.sqrt(dt)) for b in self.gyro_bias]
+            self.gyro_bias = [
+                b + self.n(self.gyro_bias_walk * math.sqrt(dt)) for b in self.gyro_bias
+            ]
         self.prev = (t, v_world)
         self.truth = (msg.header.stamp, pos, q)
 

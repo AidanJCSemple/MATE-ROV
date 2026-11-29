@@ -53,13 +53,23 @@ def test_world_with_props_is_valid(pool):
     v = Vehicle.from_file(VEHICLE)
     pose = world.spawn_pose(pool)
     extra = props.docking_bay_sdf(pool) + props.payload_sdf(props.payload_pose(pose))
-    sdf = world.world_sdf(pool, v.sdf(pose=pose, extra=props.gripper_sdf()), extra_models=extra, sensors=True)
+    sdf = world.world_sdf(
+        pool,
+        v.sdf(pose=pose, extra=props.gripper_sdf()),
+        extra_models=extra,
+        sensors=True,
+    )
     w = ET.fromstring(sdf).find("world")
     names = {m.get("name") for m in w.findall("model")}
     assert {"rov", "docking_bay", "cargo_payload"} <= names
     rov = [m for m in w.findall("model") if m.get("name") == "rov"][0]
-    assert any(p.get("name") == "gz::sim::systems::DetachableJoint" for p in rov.findall("plugin"))
-    assert any(p.get("name") == "gz::sim::systems::Sensors" for p in w.findall("plugin"))
+    assert any(
+        p.get("name") == "gz::sim::systems::DetachableJoint"
+        for p in rov.findall("plugin")
+    )
+    assert any(
+        p.get("name") == "gz::sim::systems::Sensors" for p in w.findall("plugin")
+    )
 
 
 def test_payload_starts_at_the_gripper(pool):
@@ -77,7 +87,13 @@ def test_payload_starts_at_the_gripper(pool):
 def test_inserted(pool):
     bay_xy, _ = props.bay_frame(pool)
     top = props.port_top_z(pool)
-    tip = top + props.PIPE_TIP[2]  # the bucket resting on the rim puts the tip 25 cm down
+    tip = (
+        top + props.PIPE_TIP[2]
+    )  # the bucket resting on the rim puts the tip 25 cm down
     assert props.inserted((bay_xy[0], bay_xy[1], tip), bay_xy, top)
-    assert not props.inserted((bay_xy[0] + 0.05, bay_xy[1], tip), bay_xy, top)  # beside it
-    assert not props.inserted((bay_xy[0], bay_xy[1], top + 0.1), bay_xy, top)  # above it
+    assert not props.inserted(
+        (bay_xy[0] + 0.05, bay_xy[1], tip), bay_xy, top
+    )  # beside it
+    assert not props.inserted(
+        (bay_xy[0], bay_xy[1], top + 0.1), bay_xy, top
+    )  # above it

@@ -5,19 +5,42 @@ real gravity, buoyancy and hydrodynamic damping, in a model of the competition d
 
 It is separate from `rov_gazebo_sim`, the velocity-controlled Nav2 demo, which stays untouched.
 
-Status: M2 in progress. The ROV floats and trims, and flies on thrusters driven by Kenley's thrust
-allocator (`rov_thrust_allocator`), from the keyboard or a scripted demo. Mass properties are
-placeholders until Mech's numbers arrive.
+What's in it (Nov 2026): the ROV floats and trims on real buoyancy, and flies on the robot's own
+controls code (Jerry's `thrust_allocator` and `thruster_driver`, with the Z80 thrust curve and a 20 A
+current cap) plus depth and heading hold (`rov_hold`) and surfacing on comms loss
+(`rov_comms_loss`). It has the Bar30, Ping2 and IMU on the real drivers' topics, and the MATE 2027
+Task 2.4 docking bay, cargo payload, gripper and docking camera. Autonomous docking
+(`rov_autonomy`) is experimental and doesn't finish yet. Mass properties are placeholders until
+Mech's numbers arrive.
 
-## Prerequisites
+## Quickstart (5 minutes)
 
-- Docker Desktop (WSL 2 backend on Windows) running
-- VS Code with the Dev Containers extension
-- Foxglove desktop app
+You need Docker Desktop running (on Windows, with the WSL 2 backend and this repo cloned inside
+WSL) and Foxglove (desktop app or app.foxglove.dev). From the repo root, in a Linux or WSL shell:
 
-## Setup
+```bash
+src/simulation/rov_physics_sim/sim.sh up     # first run builds the image: 5-15 minutes
+```
 
-1. Clone the repo and open the folder in VS Code (on Windows, clone inside WSL).
+1. In Foxglove: **Open connection**, **Foxglove WebSocket**, `ws://localhost:8766`. Then the layout
+   menu (top right), **Import from file**, `src/simulation/rov_physics_sim/foxglove/rov_sim.json`.
+2. Fly it: `src/simulation/rov_physics_sim/sim.sh fly` (keys below), or watch
+   `sim.sh demo`.
+3. `sim.sh test` runs every package's unit tests; `sim.sh down` stops the sim.
+
+| Key | Does |
+|-----|------|
+| w / s, a / d, r / f, q / e | Surge, sway, heave, yaw |
+| 1-9 | Effort, 10-90 % |
+| h, y | Depth hold, heading hold on/off (both start on) |
+| g | Gripper open/close on the cargo payload's U-bolt |
+| c | Cut / restore comms: the ROV should surface by itself and light up (Task 2.6) |
+| p | Autonomous docking (experimental) |
+| space, x | Stop, quit |
+
+## Working on it in VS Code (dev container)
+
+1. Open the repo folder in VS Code (on Windows, the clone inside WSL).
 2. Press Ctrl+Shift+P, run **Dev Containers: Reopen in Container**.
    The first build downloads several GB and takes 5 to 15 minutes. Rebuild the container
    after pulling changes to `.devcontainer/`.
@@ -40,8 +63,12 @@ ros2 launch rov_physics_sim sim.launch.py headless:=true
 | `spawn_z` | from `pool.yaml` (0) | Spawn height of the ROV's centre; e.g. `-1.0` to drop it in submerged |
 | `show_volumes` | `false` | Draw the buoyancy boxes in the Gazebo GUI |
 | `vehicle_config`, `pool_config` | packaged files | Use another `vehicle.yaml` or `pool.yaml` |
-| `thrusters` | `true` | Add the thrusters, the thrust allocator and the ESC stand-in |
-| `thrusters_config` | `rov_thrust_allocator`'s `config/thrusters.yaml` | Use another thruster layout |
+| `thrusters` | `true` | Add the thrusters and the controls chain |
+| `controls` | `jerry` | `jerry`: thrust_allocator + thruster_driver (the robot's); `kenley`: rov_thrust_allocator; `none` |
+| `thrusters_config` | `thrust_allocator`'s `config/thrust_allocator.yaml` | Use another thruster layout |
+| `depth_hold`, `heading_hold` | `true` | Start with that hold on |
+| `props` | `true` | The MATE props under `props:` in `pool.yaml` (docking bay, payload, camera) |
+| `sensor_noise` | `true` | Noise and gyro drift on the simulated sensors |
 | `foxglove` | `true` | Start a Foxglove bridge |
 | `foxglove_port` | `8766` | Its port. 8765 belongs to the team's infrastructure container and `rov_gazebo_sim` |
 | `zenoh_router` | `true` under Zenoh | Start a Zenoh router (the team's middleware) |
@@ -50,10 +77,9 @@ ros2 launch rov_physics_sim sim.launch.py headless:=true
 
 1. Open Foxglove, click **Open connection**, choose **Foxglove WebSocket**.
 2. Enter `ws://localhost:8766` and click Open.
-3. Add a **3D** panel with its display frame set to `base_link` (or `world`), and turn on
-   `/sim/thruster_markers`: one arrow per thruster showing the force it puts on the ROV.
-4. Add a **Plot** panel with `/sim/ground_truth.pose.pose.position.z` (depth) and
-   `/sim/thruster_force.data[0]` ... `[5]` (thrust per thruster, N).
+3. Import `foxglove/rov_sim.json` (layout menu, **Import from file**): a 3D view following the ROV
+   (`/sim/rov_model`, the thrust arrows `/sim/thruster_markers`, the props `/sim/props`, grids at
+   the surface and the floor), the docking camera, and plots of depth, heading and thrust.
 
 ## Flying it
 
@@ -70,12 +96,14 @@ In a second terminal in the container:
 
 ```bash
 source install/setup.bash
-ros2 run rov_physics_sim wrench_teleop          # w/s a/d r/f q/e, 1-9 effort, h depth hold, y heading hold
+ros2 run rov_physics_sim wrench_teleop          # keys: see the Quickstart table
 ros2 run rov_physics_sim wrench_teleop --demo   # scripted tour: dive and hold, surge, sway, yaw, surface
 ```
 
-The driver holds every thruster at neutral until the ESCs have armed (3 s) and while the
-`pilot/estop` heartbeat or the forces stop; the teleop sends both. Thruster layout and limits:
+The driver holds every thruster at neutral until the ESCs have armed (3 s) and while the e-stop
+heartbeat or the forces stop; the teleop sends the heartbeat on `pilot/estop`, which reaches the
+driver through `rov_comms_loss` (the driver's input is remapped to `rov/estop`). On the robot,
+the bringup needs the same remap for Task 2.6 to work. Thruster layout and limits:
 `src/interfacing/thrust_allocator/config/thrust_allocator.yaml`, the thrust curve:
 `src/interfacing/thruster_driver/config/thruster_driver.yaml`, hold gains:
 `src/action/rov_hold/config/hold.yaml`. The sim reads the same files, so it always agrees with them.
@@ -87,7 +115,12 @@ The driver holds every thruster at neutral until the ESCs have armed (3 s) and w
 | `/clock` | `rosgraph_msgs/Clock` | Sim time |
 | `/sim/ground_truth` | `nav_msgs/Odometry` | True pose in `world` (surface at z = 0, up is +z) and body-frame velocity, 50 Hz. Same name as `rov_gazebo_sim` |
 | `/tf` | `tf2_msgs/TFMessage` | `world` -> `base_link` |
+| `/pilot/wrench` (subscribed) | `geometry_msgs/WrenchStamped` | The pilot's force request, to `rov_hold` |
+| `/pilot/depth_hold`, `/pilot/heading_hold` | `std_msgs/Bool` | Hold on/off |
 | `/controls/wrench` (subscribed, `controls:=jerry`) | `geometry_msgs/WrenchStamped` | Desired force and torque in `base_link`, to `thrust_allocator` |
+| `/rov/comms_state`, `/rov/signal_lights` | `std_msgs/String`, `Bool` | Task 2.6: comms-loss state and the "back on the air" lights |
+| `/sim/gripper` (subscribed), `/sim/docking/status` | `std_msgs/Bool`, `String` | Task 2.4: gripper command and the docking judge |
+| `/docking_bay/camera/image`, `/docking_bay/tags` | `sensor_msgs/Image`, `apriltag_msgs/AprilTagDetectionArray` | The bay camera and its AprilTag detections |
 | `/pilot/estop` (subscribed, `controls:=jerry`) | `std_msgs/Bool` | Heartbeat `thruster_driver` needs (false = run); `wrench_teleop` sends it |
 | `/thrusters/forces`, `/thrusters/pulses_us` | `std_msgs/Float64MultiArray` | The allocator's forces (N) and the driver's ESC pulses (us); the sim reads the pulses |
 | `/rov/cmd_wrench`, `/rov/thruster_pwm` | | The same, for `controls:=kenley` (`rov_thrust_allocator`) |

@@ -65,13 +65,21 @@ class EscSim(Node):
         self.vehicle = Vehicle.from_file(vehicle_cfg)
 
         self.cmd_pubs = [
-            self.create_publisher(Float64, t.topic(self.model), 10) for t in self.thrusters
+            self.create_publisher(Float64, t.topic(self.model), 10)
+            for t in self.thrusters
         ]
-        self.force_pub = self.create_publisher(Float64MultiArray, "/sim/thruster_force", 10)
-        self.marker_pub = self.create_publisher(MarkerArray, "/sim/thruster_markers", 10)
+        self.force_pub = self.create_publisher(
+            Float64MultiArray, "/sim/thruster_force", 10
+        )
+        self.marker_pub = self.create_publisher(
+            MarkerArray, "/sim/thruster_markers", 10
+        )
         self.model_pub = self.create_publisher(MarkerArray, "/sim/rov_model", 10)
         self.create_subscription(
-            Float64MultiArray, "thrusters/pulses_us", lambda m: self.on_pulses(m.data), 10
+            Float64MultiArray,
+            "thrusters/pulses_us",
+            lambda m: self.on_pulses(m.data),
+            10,
         )
         self.create_subscription(
             UInt16MultiArray, "/rov/thruster_pwm", lambda m: self.on_pulses(m.data), 10
@@ -122,8 +130,15 @@ class EscSim(Node):
             m = self._marker("thrust", i, Marker.ARROW)
             start = thr.in_base_link(t, self.vehicle.com)
             end = [start[k] + t.direction[k] * f * METRES_PER_NEWTON for k in range(3)]
-            m.points = [Point(x=start[0], y=start[1], z=start[2]), Point(x=end[0], y=end[1], z=end[2])]
-            m.scale.x, m.scale.y, m.scale.z = 0.015, 0.03, 0.04  # shaft, head width, head length
+            m.points = [
+                Point(x=start[0], y=start[1], z=start[2]),
+                Point(x=end[0], y=end[1], z=end[2]),
+            ]
+            m.scale.x, m.scale.y, m.scale.z = (
+                0.015,
+                0.03,
+                0.04,
+            )  # shaft, head width, head length
             m.color.a = 1.0
             m.color.r, m.color.g = (0.0, 0.9) if f >= 0 else (0.95, 0.3)
             out.markers.append(m)
@@ -151,7 +166,9 @@ class EscSim(Node):
         m = self._marker("signal_lights", 0, Marker.SPHERE)
         m.pose.position.z = self.vehicle.config["envelope"]["height"] / 2 + 0.03
         m.scale.x = m.scale.y = m.scale.z = 0.08 if self.lights else 0.05
-        m.color.r, m.color.g, m.color.b, m.color.a = (1.0, 0.9, 0.1, 1.0) if self.lights else (0.2, 0.2, 0.2, 0.8)
+        m.color.r, m.color.g, m.color.b, m.color.a = (
+            (1.0, 0.9, 0.1, 1.0) if self.lights else (0.2, 0.2, 0.2, 0.8)
+        )
         out.markers.append(m)
         return out
 

@@ -103,15 +103,21 @@ def _setup(context):
         raise ValueError("controls must be jerry, kenley or none")
     if controls == "kenley":
         allocator_cfg = arg("thrusters_config") or os.path.join(
-            get_package_share_directory("rov_thrust_allocator"), "config", "thrusters.yaml"
+            get_package_share_directory("rov_thrust_allocator"),
+            "config",
+            "thrusters.yaml",
         )
         driver_cfg = ""
     else:
         allocator_cfg = arg("thrusters_config") or os.path.join(
-            get_package_share_directory("thrust_allocator"), "config", "thrust_allocator.yaml"
+            get_package_share_directory("thrust_allocator"),
+            "config",
+            "thrust_allocator.yaml",
         )
         driver_cfg = os.path.join(
-            get_package_share_directory("thruster_driver"), "config", "thruster_driver.yaml"
+            get_package_share_directory("thruster_driver"),
+            "config",
+            "thruster_driver.yaml",
         )
     use_thrusters = arg("thrusters") == "true"
     thrusters = (
@@ -237,7 +243,9 @@ def _setup(context):
         # heartbeat (false) before it moves anything. Topside's heartbeat (pilot/estop, sent by
         # wrench_teleop) reaches it through rov_comms_loss on rov/estop, so the ROV can still
         # surface on its own when topside goes silent (MATE Task 2.6).
-        thruster_nodes += _lifecycle("thrust_allocator", "thrust_allocator_node", [allocator_cfg])
+        thruster_nodes += _lifecycle(
+            "thrust_allocator", "thrust_allocator_node", [allocator_cfg]
+        )
         thruster_nodes += _lifecycle(
             "thruster_driver",
             "thruster_driver_node",
@@ -250,7 +258,9 @@ def _setup(context):
                 executable="comms_loss_node",
                 parameters=[
                     os.path.join(
-                        get_package_share_directory("rov_comms_loss"), "config", "comms_loss.yaml"
+                        get_package_share_directory("rov_comms_loss"),
+                        "config",
+                        "comms_loss.yaml",
                     ),
                     {"use_sim_time": True},
                 ],
@@ -265,7 +275,9 @@ def _setup(context):
                 package="rov_hold",
                 executable="hold_node",
                 parameters=[
-                    os.path.join(get_package_share_directory("rov_hold"), "config", "hold.yaml"),
+                    os.path.join(
+                        get_package_share_directory("rov_hold"), "config", "hold.yaml"
+                    ),
                     {
                         "depth.enabled": arg("depth_hold") == "true",
                         "heading.enabled": arg("heading_hold") == "true",

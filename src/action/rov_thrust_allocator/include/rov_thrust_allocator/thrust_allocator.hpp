@@ -39,7 +39,7 @@ namespace rov_control
 
 enum class Desaturation
 {
-  kGlobal,   // Kenley's document: one scale factor for every thruster
+  kGlobal,  // Kenley's document: one scale factor for every thruster
   kPerGroup  // one scale factor per ThrusterSpec::group
 };
 
@@ -131,7 +131,7 @@ private:
       const auto & t = thrusters_[i];
       Eigen::Vector3d dir = t.orientation.normalized();
       Eigen::Vector3d torque = t.position.cross(dir);
-      B_.block<3, 1>(0, i) = dir;     // Linear force contribution [Fx, Fy, Fz]
+      B_.block<3, 1>(0, i) = dir;  // Linear force contribution [Fx, Fy, Fz]
       B_.block<3, 1>(3, i) = torque;  // Rotational torque contribution [Tx, Ty, Tz]
     }
 

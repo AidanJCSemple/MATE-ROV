@@ -84,11 +84,13 @@ public:
     imu_sub_ = create_subscription<sensor_msgs::msg::Imu>(
       "/sensors/camera_down/imu", rclcpp::QoS(10), [this](sensor_msgs::msg::Imu::ConstSharedPtr m) { on_imu(*m); });
     depth_toggle_ = create_subscription<std_msgs::msg::Bool>(
-      "pilot/depth_hold", rclcpp::QoS(1).reliable(),
-      [this](std_msgs::msg::Bool::ConstSharedPtr m) { toggle("Depth", depth_enabled_, m->data); });
+      "pilot/depth_hold", rclcpp::QoS(1).reliable(), [this](std_msgs::msg::Bool::ConstSharedPtr m) {
+        toggle("Depth", depth_enabled_, m->data);
+      });
     heading_toggle_ = create_subscription<std_msgs::msg::Bool>(
-      "pilot/heading_hold", rclcpp::QoS(1).reliable(),
-      [this](std_msgs::msg::Bool::ConstSharedPtr m) { toggle("Heading", heading_enabled_, m->data); });
+      "pilot/heading_hold", rclcpp::QoS(1).reliable(), [this](std_msgs::msg::Bool::ConstSharedPtr m) {
+        toggle("Heading", heading_enabled_, m->data);
+      });
 
     RCLCPP_INFO(
       get_logger(), "Depth hold %s, heading hold %s", depth_enabled_ ? "on" : "off", heading_enabled_ ? "on" : "off");
@@ -120,8 +122,8 @@ private:
     if (!fresh(depth_time_)) {
       depth_.reset();  // after a gap, start over from where the ROV is now
     }
-    heave_ = depth_.update(
-      rclcpp::Time(m.header.stamp).seconds(), m.pose.pose.position.z, pilot_.force.z, depth_enabled_);
+    heave_ =
+      depth_.update(rclcpp::Time(m.header.stamp).seconds(), m.pose.pose.position.z, pilot_.force.z, depth_enabled_);
     depth_time_ = Clock::now();
     if (depth_.holding()) {
       publish(depth_target_pub_, depth_.target());
@@ -130,8 +132,8 @@ private:
 
   void on_imu(const sensor_msgs::msg::Imu & m)
   {
-    yaw_ = heading_.update(
-      rclcpp::Time(m.header.stamp).seconds(), m.angular_velocity.z, pilot_.torque.z, heading_enabled_);
+    yaw_ =
+      heading_.update(rclcpp::Time(m.header.stamp).seconds(), m.angular_velocity.z, pilot_.torque.z, heading_enabled_);
     imu_time_ = Clock::now();
     publish(heading_pub_, heading_.heading());
     if (heading_.holding()) {
