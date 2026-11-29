@@ -185,8 +185,11 @@ class Vehicle:
         mesh_uri=None,
         show_volumes=False,
         thrusters=None,
+        extra="",
     ):
         """The <model> element for this vehicle, as a string.
+
+        extra: more SDF inside the <model> (e.g. the gripper's plugin).
 
         thrusters: list of thrusters.Thruster to add, driven by Gazebo's Thruster system.
         """
@@ -231,7 +234,7 @@ class Vehicle:
       <inertia>{"".join(f"<{k}>{v:.6f}</{k}>" for k, v in inertia.items())}</inertia>
     </inertial>
     {"".join(parts)}
-  </link>{thruster_sdf(thrusters, self.com, name, self.rho) if thrusters else ""}
+  </link>{thruster_sdf(thrusters, self.com, name, self.rho) if thrusters else ""}{extra}
   <plugin filename="gz-sim-hydrodynamics-system" name="gz::sim::systems::Hydrodynamics">
     <link_name>base_link</link_name>
     <water_density>{self.rho}</water_density>

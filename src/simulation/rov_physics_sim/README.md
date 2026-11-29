@@ -108,6 +108,28 @@ along a pool wall and may have a sidewall on either side, or none in the middle.
 argument picks the layout; the sidewall size and spacing are guesses until MATE's Prop Building
 Instructions arrive (Jan/Feb 2027). The ROV starts 0.6 m off the wall, facing into the pool.
 
+## MATE props: Task 2.4 cargo payload docking
+
+Built from the 2027 manual's description (`rov_physics_sim/props.py`, placed by `props:` in
+`pool.yaml`; `props:=false` leaves them out):
+
+- **Docking bay**, 4 m out from the station: a 4-inch PVC port, 0.45 m tall, on a 1/2-inch PVC
+  base, with MATE's camera 31 cm down inside it looking up (`/docking_bay/camera/image`,
+  320 x 240 at 10 Hz). The camera needs offscreen rendering, so the launch adds
+  `--headless-rendering`; it runs on the CPU in the container.
+- **Cargo payload**, a 5-gallon bucket (about 6 N in water) with a 2-inch pipe 25 cm below it and
+  the AprilTag face on the pipe's end. It starts held by its U-bolt in the ROV's gripper, as if
+  handed to the ROV at the surface. `g` in `wrench_teleop` opens and closes the gripper; closing
+  only grabs the U-bolt within 10 cm of the grip point under the ROV's front.
+- **Judge**: `/sim/docking/status` (String) and `/sim/docking/inserted` (Bool): the pipe's tip in
+  the port and the gripper open, the manual's definition of success (10 points manual, 20
+  autonomous). `/sim/props` draws the port and the payload in Foxglove's 3D panel.
+
+The payload hangs 40 cm below the ROV's front, and the layout can't control pitch, so carrying it
+pitches the ROV about 5 degrees at rest and 15-40 degrees when surging hard. The pipe only goes
+in when it is within about 1 cm of the port's axis and nearly upright: approach slowly, let the
+swing settle, and release just above the rim.
+
 ## The vehicle and tuning
 
 Everything tunable lives in `config/vehicle.yaml`: mass, centre of mass, inertia, the buoyant

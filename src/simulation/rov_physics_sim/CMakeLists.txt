@@ -26,13 +26,16 @@ install(
 )
 
 install(
-  PROGRAMS scripts/hydrostatics scripts/trim_check scripts/esc_sim scripts/sensor_sim scripts/wrench_teleop
+  PROGRAMS scripts/hydrostatics scripts/trim_check scripts/docking_sim scripts/esc_sim scripts/sensor_sim scripts/wrench_teleop
   DESTINATION lib/${PROJECT_NAME}
 )
 
 if(BUILD_TESTING)
   find_package(ament_cmake_pytest REQUIRED)
   ament_add_pytest_test(test_model test/test_model.py
+    APPEND_ENV PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}
+  )
+  ament_add_pytest_test(test_props test/test_props.py
     APPEND_ENV PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}
   )
   ament_add_pytest_test(test_sensors test/test_sensors.py

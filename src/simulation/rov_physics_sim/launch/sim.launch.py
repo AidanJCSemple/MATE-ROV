@@ -39,6 +39,7 @@ from launch_ros.actions import LifecycleNode, Node
 from launch_ros.event_handlers import OnStateTransition
 from launch_ros.events.lifecycle import ChangeState
 from lifecycle_msgs.msg import Transition
+from rov_physics_sim import props
 from rov_physics_sim import thrusters as thruster_model
 from rov_physics_sim import world as pool_world
 from rov_physics_sim.vehicle import Vehicle
@@ -116,14 +117,31 @@ def _setup(context):
         thruster_model.load(allocator_cfg, driver_cfg or None) if use_thrusters else []
     )
 
+    # MATE 2027 props (Task 2.4 docking): the bay on the floor, the payload in the ROV's gripper.
+    cfg_props = pool.get("props", {}) if arg("props") == "true" else {}
+    bay_on = cfg_props.get("docking_bay", {}).get("enabled", False)
+    camera_on = bay_on and cfg_props["docking_bay"].get("camera", False)
+    payload_on = cfg_props.get("cargo_payload", {}).get("enabled", False)
+    extra_models = ""
+    if bay_on:
+        extra_models += props.docking_bay_sdf(pool, camera=camera_on)
+    if payload_on:
+        extra_models += props.payload_sdf(props.payload_pose(pose))
+
     model = vehicle.sdf(
         pose=pose,
         mesh_uri=f"file://{mesh}" if os.path.exists(mesh) else None,
         show_volumes=arg("show_volumes") == "true",
         thrusters=thrusters,
+        extra=props.gripper_sdf() if payload_on else "",
     )
     sdf = pool_world.world_sdf(
-        pool, model, station=arg("station"), water_density=vehicle.rho
+        pool,
+        model,
+        station=arg("station"),
+        water_density=vehicle.rho,
+        extra_models=extra_models,
+        sensors=camera_on,
     )
 
     out_dir = tempfile.mkdtemp(prefix="rov_physics_sim_")
@@ -134,11 +152,28 @@ def _setup(context):
     # The bridge config: the static topics plus one thrust command per thruster.
     with open(os.path.join(share, "config", "bridge.yaml")) as f:
         bridge = yaml.safe_load(f) + thruster_model.bridge_entries(thrusters)
+    bridge += props.bridge_entries(payload=payload_on, camera=camera_on)
     bridge_file = os.path.join(out_dir, "bridge.yaml")
     with open(bridge_file, "w") as f:
         yaml.safe_dump(bridge, f)
 
     thruster_nodes = []
+    if payload_on:
+        # The gripper (attach / release the payload's U-bolt) and the Task 2.4 judge
+        thruster_nodes.append(
+            Node(
+                package=PKG,
+                executable="docking_sim",
+                parameters=[
+                    {
+                        "pool_config": pool_cfg,
+                        "bay": bay_on,
+                        "use_sim_time": True,
+                    }
+                ],
+                output="screen",
+            )
+        )
     if use_thrusters:
         # The ESCs and thrusters: pulse widths in, thrust in Gazebo out
         thruster_nodes.append(
@@ -194,7 +229,13 @@ def _setup(context):
             )
         )
 
-    gz_args = ("-r -s " if arg("headless") == "true" else "-r ") + world_file
+    headless = arg("headless") == "true"
+    # A camera needs rendering even without a GUI: offscreen (EGL) rendering, software if no GPU
+    gz_args = (
+        ("-r -s " if headless else "-r ")
+        + ("--headless-rendering " if headless and camera_on else "")
+        + world_file
+    )
     return [
         LogInfo(
             msg=f"World written to {world_file} (station {arg('station')}, ROV at {pose[:3]}, "
@@ -270,6 +311,11 @@ def generate_launch_description():
                 "thrusters",
                 default_value="true",
                 description="Add the thrusters, the thrust allocator and the ESC stand-in",
+            ),
+            DeclareLaunchArgument(
+                "props",
+                default_value="true",
+                description="Add the MATE props listed under props: in pool.yaml (docking bay, cargo payload)",
             ),
             DeclareLaunchArgument(
                 "depth_hold",

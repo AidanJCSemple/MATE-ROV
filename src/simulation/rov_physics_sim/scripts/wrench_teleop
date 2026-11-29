@@ -22,6 +22,7 @@ that thruster_driver needs before it will spin anything. Quitting sends e-stop t
   r/f  heave up/down          q/e  yaw left/right
   1-9  effort (10-90 % of the force/torque below)
   h  depth hold on/off      y  heading hold on/off
+  g  gripper open/close (the cargo payload's U-bolt)
   space  stop               x or Ctrl-C  quit
 
 Each key press holds its command for --hold seconds (default 0.5), and the wrench is republished
@@ -88,6 +89,7 @@ class Publishers:
             "depth": node.create_publisher(Bool, "pilot/depth_hold", reliable),
             "heading": node.create_publisher(Bool, "pilot/heading_hold", reliable),
         }
+        self.gripper = node.create_publisher(Bool, "/sim/gripper", reliable)
 
     def set_hold(self, which, on):
         self.hold[which].publish(Bool(data=on))
@@ -133,6 +135,7 @@ def keyboard(node, pub, hold):
     holding = {"depth": True, "heading": True}
     for which, on in holding.items():
         pub.set_hold(which, on)
+    gripped = True  # the payload starts in the gripper
     try:
         tty.setcbreak(sys.stdin.fileno())
         while rclpy.ok():
@@ -140,7 +143,11 @@ def keyboard(node, pub, hold):
                 k = sys.stdin.read(1).lower()
                 if k in ("x", "\x03"):
                     break
-                if k in ("h", "y"):
+                if k == "g":
+                    gripped = not gripped
+                    pub.gripper.publish(Bool(data=gripped))
+                    print(f"gripper {'closing' if gripped else 'open'}")
+                elif k in ("h", "y"):
                     which = "depth" if k == "h" else "heading"
                     holding[which] = not holding[which]
                     pub.set_hold(which, holding[which])

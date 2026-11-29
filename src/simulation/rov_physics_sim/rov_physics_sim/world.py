@@ -137,8 +137,22 @@ def station_sdf(config, station):
 
 
 def world_sdf(
-    pool_config, vehicle_model_sdf, station="no_wall", water_density=1000.0, step=0.001
+    pool_config,
+    vehicle_model_sdf,
+    station="no_wall",
+    water_density=1000.0,
+    step=0.001,
+    extra_models="",
+    sensors=False,
 ):
+    """The whole world. extra_models: more <model> elements (props); sensors: load the
+    rendering sensors system, which cameras need."""
+    sensors_xml = (
+        '<plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">'
+        "<render_engine>ogre2</render_engine></plugin>"
+        if sensors
+        else ""
+    )
     return f"""<?xml version="1.0"?>
 <sdf version="1.9">
   <world name="rov_world">
@@ -150,6 +164,7 @@ def world_sdf(
     <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
     <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
     <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+    {sensors_xml}
     <!-- Water below z = 0, air above, so the ROV can float at the surface. -->
     <plugin filename="gz-sim-buoyancy-system" name="gz::sim::systems::Buoyancy">
       <graded_buoyancy>
@@ -169,6 +184,7 @@ def world_sdf(
     {pool_sdf(pool_config)}
     {station_sdf(pool_config, station)}
     {vehicle_model_sdf}
+    {extra_models}
   </world>
 </sdf>
 """
