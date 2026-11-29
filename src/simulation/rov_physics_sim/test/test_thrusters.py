@@ -28,6 +28,29 @@ POOL = os.path.join(PKG, "config", "pool.yaml")
 THRUSTERS = os.path.join(
     PKG, "..", "..", "action", "rov_thrust_allocator", "config", "thrusters.yaml"
 )
+JERRY_ALLOCATOR = os.path.join(
+    PKG, "..", "..", "interfacing", "thrust_allocator", "config", "thrust_allocator.yaml"
+)
+JERRY_DRIVER = os.path.join(
+    PKG, "..", "..", "interfacing", "thruster_driver", "config", "thruster_driver.yaml"
+)
+
+
+def test_loads_jerrys_layout_and_curve():
+    ts = thr.load(JERRY_ALLOCATOR, JERRY_DRIVER)
+    assert len(ts) == 6
+    assert ts[0].position == pytest.approx((0.2395, 0.2392, 0.0))
+    assert ts[0].direction == pytest.approx((math.sqrt(0.5), -math.sqrt(0.5), 0.0))
+    assert ts[4].direction == pytest.approx((0.0, 0.0, 1.0))
+    t = ts[0]
+    # The driver's curve, inverted: its end points and neutral
+    assert t.force_from_pulse(1500) == pytest.approx(0.0)
+    assert t.force_from_pulse(1900) == pytest.approx(35.3)
+    assert t.force_from_pulse(1100) == pytest.approx(-31.4)
+    assert t.force_from_pulse(1795) == pytest.approx(17.65)
+    assert t.force_from_pulse(1520) == pytest.approx(0.05)  # inside the deadband
+    t.reversed = True
+    assert t.force_from_pulse(1900) == pytest.approx(-35.3)
 
 
 @pytest.fixture
@@ -51,11 +74,11 @@ def test_loads_kenleys_six(thrusters):
 
 def test_pwm_to_force_matches_allocator_map(thrusters):
     t = thrusters[0]
-    assert t.force_from_pwm(1500) == 0.0
-    assert t.force_from_pwm(1900) == pytest.approx(t.max_forward)
-    assert t.force_from_pwm(1100) == pytest.approx(-t.max_reverse)
-    assert t.force_from_pwm(1700) == pytest.approx(t.max_forward / 2)
-    assert t.force_from_pwm(2100) == pytest.approx(t.max_forward)  # clamped
+    assert t.force_from_pulse(1500) == 0.0
+    assert t.force_from_pulse(1900) == pytest.approx(t.max_forward)
+    assert t.force_from_pulse(1100) == pytest.approx(-t.max_reverse)
+    assert t.force_from_pulse(1700) == pytest.approx(t.max_forward / 2)
+    assert t.force_from_pulse(2100) == pytest.approx(t.max_forward)  # clamped
 
 
 def test_model_gets_a_thruster_system_per_thruster(thrusters):

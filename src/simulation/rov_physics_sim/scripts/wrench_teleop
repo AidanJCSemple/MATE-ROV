@@ -12,7 +12,11 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Fly the sim from the keyboard: publishes /rov/cmd_wrench for the thrust allocator.
+"""Fly the sim from the keyboard: publishes the body wrench for the thrust allocator.
+
+It publishes on controls/wrench (Jerry's thrust_allocator) and /rov/cmd_wrench (Kenley's), and
+sends the pilot/estop heartbeat (false: not stopped) that thruster_driver needs before it will
+spin anything. Quitting sends e-stop true.
 
   w/s  surge forward/back     a/d  sway left/right
   r/f  heave up/down          q/e  yaw left/right
@@ -35,6 +39,8 @@ import tty
 
 import rclpy
 from geometry_msgs.msg import WrenchStamped
+from rclpy.qos import QoSProfile, ReliabilityPolicy
+from std_msgs.msg import Bool
 
 FORCE = 60.0  # N at 100 % effort
 TORQUE = 10.0  # Nm at 100 % effort
@@ -66,18 +72,41 @@ DEMO = [
 ]
 
 
-def wrench(node, pub, cmd, effort):
+class Publishers:
+    """The wrench on both allocators' topics, plus the e-stop heartbeat."""
+
+    def __init__(self, node):
+        self.wrench = [
+            node.create_publisher(WrenchStamped, "controls/wrench", 10),
+            node.create_publisher(WrenchStamped, "/rov/cmd_wrench", 10),
+        ]
+        self.estop = node.create_publisher(
+            Bool, "pilot/estop", QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE)
+        )
+
+    def publish(self, m, stop=False):
+        for p in self.wrench:
+            p.publish(m)
+        self.estop.publish(Bool(data=stop))
+
+
+def wrench(node, pub, cmd, effort, stop=False):
     m = WrenchStamped()
     m.header.stamp = node.get_clock().now().to_msg()
     m.header.frame_id = "base_link"
-    m.wrench.force.x = cmd[0] * FORCE * effort
-    m.wrench.force.y = cmd[1] * FORCE * effort
-    m.wrench.force.z = cmd[2] * FORCE * effort
-    m.wrench.torque.z = cmd[3] * TORQUE * effort
-    pub.publish(m)
+    m.wrench.force.x = float(cmd[0] * FORCE * effort)
+    m.wrench.force.y = float(cmd[1] * FORCE * effort)
+    m.wrench.force.z = float(cmd[2] * FORCE * effort)
+    m.wrench.torque.z = float(cmd[3] * TORQUE * effort)
+    pub.publish(m, stop)
 
 
 def demo(node, pub):
+    print("waiting 4 s for the ESCs to arm")
+    end = time.monotonic() + 4.0
+    while time.monotonic() < end:
+        wrench(node, pub, (0, 0, 0, 0), 0)
+        rclpy.spin_once(node, timeout_sec=0.05)
     for seconds, *cmd in DEMO:
         print(f"surge {cmd[0]:+.1f}  sway {cmd[1]:+.1f}  heave {cmd[2]:+.1f}  yaw {cmd[3]:+.1f}")
         end = time.monotonic() + seconds
@@ -87,7 +116,7 @@ def demo(node, pub):
 
 
 def keyboard(node, pub, hold):
-    print(__doc__.split("\n\n")[1])
+    print(__doc__.split("\n\n")[2])
     settings = termios.tcgetattr(sys.stdin)
     cmd, effort, until = (0, 0, 0, 0), 0.5, 0.0
     try:
@@ -119,13 +148,13 @@ def main():
     args, ros_args = parser.parse_known_args()
     rclpy.init(args=ros_args)
     node = rclpy.create_node("wrench_teleop")
-    pub = node.create_publisher(WrenchStamped, "/rov/cmd_wrench", 10)
+    pub = Publishers(node)
     try:
         demo(node, pub) if args.demo else keyboard(node, pub, args.hold)
     except KeyboardInterrupt:
         pass
     finally:
-        wrench(node, pub, (0, 0, 0, 0), 0)
+        wrench(node, pub, (0, 0, 0, 0), 0, stop=True)
         node.destroy_node()
         rclpy.try_shutdown()
 

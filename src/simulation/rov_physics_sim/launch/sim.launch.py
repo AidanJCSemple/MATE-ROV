@@ -23,21 +23,60 @@ from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import (
     DeclareLaunchArgument,
+    EmitEvent,
     ExecuteProcess,
     IncludeLaunchDescription,
     LogInfo,
     OpaqueFunction,
+    RegisterEventHandler,
 )
 from launch.conditions import IfCondition
+from launch.events import matches_action
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 import yaml
-from launch_ros.actions import Node
+from launch_ros.actions import LifecycleNode, Node
+from launch_ros.event_handlers import OnStateTransition
+from launch_ros.events.lifecycle import ChangeState
+from lifecycle_msgs.msg import Transition
 from rov_physics_sim import thrusters as thruster_model
 from rov_physics_sim import world as pool_world
 from rov_physics_sim.vehicle import Vehicle
 
 PKG = "rov_physics_sim"
+
+
+def _lifecycle(package, name, params):
+    """A lifecycle node that configures itself at launch and activates once configured."""
+    node = LifecycleNode(
+        package=package,
+        executable=name,
+        name=name,
+        namespace="",
+        parameters=params,
+        output="screen",
+    )
+    configure = EmitEvent(
+        event=ChangeState(
+            lifecycle_node_matcher=matches_action(node),
+            transition_id=Transition.TRANSITION_CONFIGURE,
+        )
+    )
+    activate = RegisterEventHandler(
+        OnStateTransition(
+            target_lifecycle_node=node,
+            goal_state="inactive",
+            entities=[
+                EmitEvent(
+                    event=ChangeState(
+                        lifecycle_node_matcher=matches_action(node),
+                        transition_id=Transition.TRANSITION_ACTIVATE,
+                    )
+                )
+            ],
+        )
+    )
+    return [node, activate, configure]
 
 
 def _setup(context):
@@ -56,12 +95,26 @@ def _setup(context):
     mesh = os.path.join(
         share, vehicle.config.get("visual", {}).get("mesh", "meshes/rov_visual.stl")
     )
-    # Thrusters (M2): one layout file shared with the allocator.
+    # Thrusters (M2): the sim reads the same config files as the controls code that flies it.
+    controls = arg("controls")
+    if controls not in ("jerry", "kenley", "none"):
+        raise ValueError("controls must be jerry, kenley or none")
+    if controls == "kenley":
+        allocator_cfg = arg("thrusters_config") or os.path.join(
+            get_package_share_directory("rov_thrust_allocator"), "config", "thrusters.yaml"
+        )
+        driver_cfg = ""
+    else:
+        allocator_cfg = arg("thrusters_config") or os.path.join(
+            get_package_share_directory("thrust_allocator"), "config", "thrust_allocator.yaml"
+        )
+        driver_cfg = os.path.join(
+            get_package_share_directory("thruster_driver"), "config", "thruster_driver.yaml"
+        )
     use_thrusters = arg("thrusters") == "true"
-    thrusters_cfg = arg("thrusters_config") or os.path.join(
-        get_package_share_directory("rov_thrust_allocator"), "config", "thrusters.yaml"
+    thrusters = (
+        thruster_model.load(allocator_cfg, driver_cfg or None) if use_thrusters else []
     )
-    thrusters = thruster_model.load(thrusters_cfg) if use_thrusters else []
 
     model = vehicle.sdf(
         pose=pose,
@@ -87,28 +140,41 @@ def _setup(context):
 
     thruster_nodes = []
     if use_thrusters:
-        thruster_nodes = [
-            # Kenley's allocator, exactly as the real ROV would run it
-            Node(
-                package="rov_thrust_allocator",
-                executable="thrust_allocator_node",
-                parameters=[thrusters_cfg, {"use_sim_time": True}],
-                output="screen",
-            ),
-            # The ESCs and thrusters: PWM in, thrust in Gazebo out
+        # The ESCs and thrusters: pulse widths in, thrust in Gazebo out
+        thruster_nodes.append(
             Node(
                 package=PKG,
                 executable="esc_sim",
                 parameters=[
                     {
-                        "thrusters_config": thrusters_cfg,
+                        "allocator_config": allocator_cfg,
+                        "driver_config": driver_cfg,
                         "vehicle_config": vehicle_cfg,
                         "use_sim_time": True,
                     }
                 ],
                 output="screen",
-            ),
-        ]
+            )
+        )
+    if use_thrusters and controls == "kenley":
+        # Kenley's allocator: /rov/cmd_wrench -> /rov/thruster_pwm
+        thruster_nodes.append(
+            Node(
+                package="rov_thrust_allocator",
+                executable="thrust_allocator_node",
+                parameters=[allocator_cfg, {"use_sim_time": True}],
+                output="screen",
+            )
+        )
+    if use_thrusters and controls == "jerry":
+        # Jerry's controls stack, as the real ROV runs it:
+        # controls/wrench -> thrust_allocator -> thrusters/forces -> thruster_driver
+        # -> thrusters/pulses_us. The driver runs its fake PWM board, and also needs a
+        # pilot/estop heartbeat (false) before it moves anything; wrench_teleop sends one.
+        thruster_nodes += _lifecycle("thrust_allocator", "thrust_allocator_node", [allocator_cfg])
+        thruster_nodes += _lifecycle(
+            "thruster_driver", "thruster_driver_node", [driver_cfg, {"backend": "fake"}]
+        )
 
     gz_args = ("-r -s " if arg("headless") == "true" else "-r ") + world_file
     return [
@@ -175,9 +241,15 @@ def generate_launch_description():
                 description="Add the thrusters, the thrust allocator and the ESC stand-in",
             ),
             DeclareLaunchArgument(
+                "controls",
+                default_value="jerry",
+                description="Which controls code flies the sim: jerry (thrust_allocator + "
+                "thruster_driver, the real robot's), kenley (rov_thrust_allocator) or none",
+            ),
+            DeclareLaunchArgument(
                 "thrusters_config",
                 default_value="",
-                description="Override rov_thrust_allocator's config/thrusters.yaml",
+                description="Override the allocator's thruster layout file",
             ),
             DeclareLaunchArgument(
                 "foxglove",
