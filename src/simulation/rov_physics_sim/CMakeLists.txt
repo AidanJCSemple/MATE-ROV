@@ -21,7 +21,7 @@ find_package(ament_cmake_python REQUIRED)
 ament_python_install_package(${PROJECT_NAME})
 
 install(
-  DIRECTORY config launch meshes
+  DIRECTORY config launch media meshes
   DESTINATION share/${PROJECT_NAME}
 )
 

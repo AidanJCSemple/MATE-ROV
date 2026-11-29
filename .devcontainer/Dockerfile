@@ -4,6 +4,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ros-jazzy-ros-gz \
     ros-jazzy-foxglove-bridge \
     ros-jazzy-rmw-zenoh-cpp \
+    ros-jazzy-apriltag \
+    ros-jazzy-apriltag-ros \
+    ros-jazzy-apriltag-msgs \
     python3-colcon-common-extensions \
     python3-pytest \
     git \

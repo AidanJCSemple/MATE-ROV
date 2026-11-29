@@ -175,11 +175,24 @@ def world_sdf(
         </density_change>
       </graded_buoyancy>
     </plugin>
+    <scene>
+      <ambient>0.7 0.7 0.7 1</ambient>
+      <background>0.25 0.45 0.6 1</background>
+    </scene>
     <light type="directional" name="sun">
       <cast_shadows>true</cast_shadows>
       <pose>0 0 10 0 0 0</pose>
       <direction>-0.5 0.1 -0.9</direction>
       <diffuse>0.8 0.8 0.8 1</diffuse>
+    </light>
+    <!-- Light scattered up from the pool floor and walls, so undersides (the payload's AprilTag,
+         seen by the docking camera) aren't black silhouettes. -->
+    <light type="directional" name="pool_floor_glow">
+      <cast_shadows>false</cast_shadows>
+      <pose>0 0 -5 0 0 0</pose>
+      <direction>0.1 0.05 1</direction>
+      <diffuse>1 1 1 1</diffuse>
+      <specular>0 0 0 1</specular>
     </light>
     {pool_sdf(pool_config)}
     {station_sdf(pool_config, station)}

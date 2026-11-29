@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+# Copyright (c) 2025-present WATonomous. All rights reserved.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+"""Topside program for MATE 2027 Task 2.4, autonomous docking (see rov_autonomy/docking.py).
+
+Start: autonomy/dock/start (std_msgs/Empty), the pilot's one button press. Abort: autonomy/dock/abort.
+While it runs, the pilot is hands-off and this node flies the ROV through the same chain the pilot does:
+  pilot/wrench + pilot/estop heartbeat -> rov_hold (heading hold on, depth hold off) -> allocator ...
+Inputs: the AprilTag detections from the docking bay's camera (apriltag_ros, /docking_bay/tags, and the
+tag's pose on TF) and the Bar30 depth (/sensors/depth). Its state: autonomy/dock/state (std_msgs/String).
+The gripper: `gripper_topic` (std_msgs/Bool, true = closed; the sim's /sim/gripper by default).
+"""
+
+import rclpy
+from apriltag_msgs.msg import AprilTagDetectionArray
+from geometry_msgs.msg import WrenchStamped
+from nav_msgs.msg import Odometry
+from rclpy.duration import Duration
+from rclpy.node import Node
+from rclpy.qos import QoSProfile, ReliabilityPolicy
+from rclpy.time import Time
+from rov_autonomy.docking import DockingLogic, DockingSettings
+from std_msgs.msg import Bool, Empty, String
+from tf2_ros import Buffer, TransformException, TransformListener
+
+
+class DockingAutonomy(Node):
+    def __init__(self):
+        super().__init__("docking_autonomy")
+        settings = DockingSettings()
+        for name, value in vars(DockingSettings()).items():
+            setattr(settings, name, float(self.declare_parameter(name, value).value))
+        self.logic = DockingLogic(settings)
+        self.tag_family = self.declare_parameter("tag_family", "36h11").value
+        self.tag_id = int(self.declare_parameter("tag_id", 0).value)
+        gripper_topic = self.declare_parameter("gripper_topic", "/sim/gripper").value
+
+        rel = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE)
+        self.wrench_pub = self.create_publisher(WrenchStamped, "pilot/wrench", 10)
+        self.estop_pub = self.create_publisher(Bool, "pilot/estop", rel)
+        self.depth_hold_pub = self.create_publisher(Bool, "pilot/depth_hold", rel)
+        self.heading_hold_pub = self.create_publisher(Bool, "pilot/heading_hold", rel)
+        self.gripper_pub = self.create_publisher(Bool, gripper_topic, rel)
+        self.state_pub = self.create_publisher(String, "autonomy/dock/state", rel)
+
+        self.tf = Buffer()
+        self.tf_listener = TransformListener(self.tf, self)
+        self.depth = None
+        self.create_subscription(Odometry, "/sensors/depth", lambda m: setattr(self, "depth", m.pose.pose.position.z), 10)
+        self.create_subscription(AprilTagDetectionArray, "/docking_bay/tags", self.on_tags, 10)
+        self.create_subscription(Empty, "autonomy/dock/start", self.on_start, rel)
+        self.create_subscription(Empty, "autonomy/dock/abort", lambda _: self.logic.abort(self.now()), rel)
+        self.create_timer(0.05, self.tick)
+        self.last_state = None
+        self.released = False
+
+    def now(self):
+        return self.get_clock().now().nanoseconds * 1e-9
+
+    def on_start(self, _):
+        self.get_logger().info("Autonomous docking: start (pilot hands-off)")
+        self.released = False
+        self.depth_hold_pub.publish(Bool(data=False))  # this program steers heave itself
+        self.heading_hold_pub.publish(Bool(data=True))  # keeps the image-to-body calibration valid
+        self.logic.start(self.now())
+
+    def on_tags(self, msg):
+        for d in msg.detections:
+            if d.id != self.tag_id:
+                continue
+            frame = f"tag{self.tag_family}:{d.id}"
+            try:
+                tf = self.tf.lookup_transform(msg.header.frame_id, frame, Time(), Duration(seconds=0.05))
+            except TransformException:
+                return
+            p = tf.transform.translation
+            self.logic.on_tag(self.now(), p.x, p.y, p.z)
+
+    def tick(self):
+        t = self.now()
+        was_active = self.logic.active
+        out = self.logic.step(t, self.depth)
+        if out.state != self.last_state:
+            self.get_logger().info(f"{out.state}: {out.message}")
+            self.state_pub.publish(String(data=f"{out.state}: {out.message}"))
+            self.last_state = out.state
+        if out.release and not self.released:
+            self.gripper_pub.publish(Bool(data=False))
+            self.released = True
+        if self.logic.active:
+            w = WrenchStamped()
+            w.header.stamp = self.get_clock().now().to_msg()
+            w.header.frame_id = "base_link"
+            w.wrench.force.x, w.wrench.force.y, w.wrench.force.z = (float(f) for f in out.force)
+            self.wrench_pub.publish(w)
+            self.estop_pub.publish(Bool(data=False))
+        elif was_active:
+            # handing back to the pilot: stop where we are and give depth hold back
+            self.wrench_pub.publish(WrenchStamped())
+            self.depth_hold_pub.publish(Bool(data=True))
+
+
+def main():
+    rclpy.init()
+    rclpy.spin(DockingAutonomy())
+
+
+if __name__ == "__main__":
+    main()

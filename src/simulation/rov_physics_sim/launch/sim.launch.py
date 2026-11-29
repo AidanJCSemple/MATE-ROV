@@ -127,7 +127,8 @@ def _setup(context):
     if bay_on:
         extra_models += props.docking_bay_sdf(pool, camera=camera_on)
     if payload_on:
-        extra_models += props.payload_sdf(props.payload_pose(pose))
+        tag_png = os.path.join(share, "media", "apriltag", "tag36h11_0.png")
+        extra_models += props.payload_sdf(props.payload_pose(pose), tag_texture=tag_png)
 
     model = vehicle.sdf(
         pose=pose,
@@ -175,6 +176,33 @@ def _setup(context):
                 output="screen",
             )
         )
+    if camera_on and payload_on and controls == "jerry":
+        # Autonomous docking (Task 2.4, 20 points): AprilTag detection on the bay camera, and the
+        # topside program that flies the payload in. Started by autonomy/dock/start (p in the teleop).
+        autonomy_share = get_package_share_directory("rov_autonomy")
+        thruster_nodes += [
+            Node(
+                package="apriltag_ros",
+                executable="apriltag_node",
+                name="apriltag",
+                parameters=[
+                    os.path.join(autonomy_share, "config", "apriltag.yaml"),
+                    {"use_sim_time": True},
+                ],
+                remappings=[
+                    ("image_rect", "/docking_bay/camera/image"),
+                    ("camera_info", "/docking_bay/camera/camera_info"),
+                    ("detections", "/docking_bay/tags"),
+                ],
+                output="screen",
+            ),
+            Node(
+                package="rov_autonomy",
+                executable="docking_autonomy",
+                parameters=[{"use_sim_time": True}],
+                output="screen",
+            ),
+        ]
     if use_thrusters:
         # The ESCs and thrusters: pulse widths in, thrust in Gazebo out
         thruster_nodes.append(

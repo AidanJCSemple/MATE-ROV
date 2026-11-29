@@ -112,7 +112,7 @@ def docking_bay_sdf(config, camera=True):
       <topic>/docking_bay/camera</topic>
       <camera>
         <horizontal_fov>1.4</horizontal_fov>
-        <image><width>320</width><height>240</height><format>R8G8B8</format></image>
+        <image><width>640</width><height>480</height><format>R8G8B8</format></image>
         <clip><near>0.02</near><far>8</far></clip>
       </camera>
     </sensor>"""
@@ -132,7 +132,12 @@ def payload_pose(rov_pose):
     return (x + c * gx - s * gy - ux, y + s * gx + c * gy - uy, z + gz - uz, 0.0, 0.0, yaw)
 
 
-def payload_sdf(pose):
+TAG_FACE = 0.06  # the AprilTag print on the pipe's end, white border included (m)
+TAG_SIZE = TAG_FACE * 8 / 10  # its black square, what AprilTag detectors call the tag size
+
+
+def payload_sdf(pose, tag_texture=None):
+    """The payload model. tag_texture: path of the AprilTag image for the pipe's end."""
     t = 0.002  # bucket wall
     r = BUCKET_D / 2
     orange = "0.95 0.45 0.1 1"
@@ -151,10 +156,20 @@ def payload_sdf(pose):
         + _box("pipe_s", (po, pw, pipe_len), (0, -(po - pw) / 2, pipe_mid))
         + _box("pipe_e", (pw, po - 2 * pw, pipe_len), ((po - pw) / 2, 0, pipe_mid))
         + _box("pipe_w", (pw, po - 2 * pw, pipe_len), (-(po - pw) / 2, 0, pipe_mid))
-        # the AprilTag face on the pipe's end, and the U-bolt the ROV holds: visual only
-        + _box("apriltag", (po, po, 0.002), (0, 0, -PIPE_BELOW - 0.001), color="0.1 0.1 0.1 1", collide=False)
+        # the U-bolt the ROV holds: visual only
         + _box("ubolt", (0.06, 0.01, 0.08), (0, 0, BUCKET_H + 0.04), color="0.7 0.7 0.7 1", collide=False)
     )
+    # The AprilTag on the pipe's end, facing down at the docking camera: visual only
+    tag_pose = f"<pose>0 0 {-PIPE_BELOW - 0.001:.4f} 0 0 0</pose>"
+    tag_geom = f"<geometry><box><size>{TAG_FACE} {TAG_FACE} 0.002</size></box></geometry>"
+    if tag_texture:
+        tag_mat = (
+            "<material><ambient>1 1 1 1</ambient><diffuse>1 1 1 1</diffuse>"
+            f"<pbr><metal><albedo_map>{tag_texture}</albedo_map></metal></pbr></material>"
+        )
+    else:
+        tag_mat = "<material><ambient>0.1 0.1 0.1 1</ambient><diffuse>0.1 0.1 0.1 1</diffuse></material>"
+    parts += f'<visual name="apriltag_v">{tag_pose}{tag_geom}{tag_mat}</visual>'
     return f"""<model name="cargo_payload">
   <pose>{_v(pose)}</pose>
   <link name="payload">
@@ -227,15 +242,22 @@ def bridge_entries(payload=True, camera=True):
         },
     ]
     if camera:
-        entries.append(
+        entries += [
             {
                 "ros_topic_name": "/docking_bay/camera/image",
                 "gz_topic_name": "/docking_bay/camera",
                 "ros_type_name": "sensor_msgs/msg/Image",
                 "gz_type_name": "gz.msgs.Image",
                 "direction": "GZ_TO_ROS",
-            }
-        )
+            },
+            {
+                "ros_topic_name": "/docking_bay/camera/camera_info",
+                "gz_topic_name": "/docking_bay/camera_info",
+                "ros_type_name": "sensor_msgs/msg/CameraInfo",
+                "gz_type_name": "gz.msgs.CameraInfo",
+                "direction": "GZ_TO_ROS",
+            },
+        ]
     return entries
 
 

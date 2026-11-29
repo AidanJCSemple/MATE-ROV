@@ -24,6 +24,8 @@ that thruster_driver needs before it will spin anything. Quitting sends e-stop t
   h  depth hold on/off      y  heading hold on/off
   g  gripper open/close (the cargo payload's U-bolt)
   c  cut / restore comms (MATE Task 2.6: the ROV should surface on its own)
+  p  autonomous docking (Task 2.4, EXPERIMENTAL, doesn't finish yet): park over the docking bay
+     holding the payload, press p, hands off; any other key takes control back
   space  stop               x or Ctrl-C  quit
 
 Each key press holds its command for --hold seconds (default 0.5), and the wrench is republished
@@ -43,7 +45,7 @@ import tty
 import rclpy
 from geometry_msgs.msg import WrenchStamped
 from rclpy.qos import QoSProfile, ReliabilityPolicy
-from std_msgs.msg import Bool
+from std_msgs.msg import Bool, Empty, String
 
 FORCE = 60.0  # N at 100 % effort
 TORQUE = 10.0  # Nm at 100 % effort
@@ -91,6 +93,12 @@ class Publishers:
             "heading": node.create_publisher(Bool, "pilot/heading_hold", reliable),
         }
         self.gripper = node.create_publisher(Bool, "/sim/gripper", reliable)
+        self.dock_start = node.create_publisher(Empty, "autonomy/dock/start", reliable)
+        self.dock_abort = node.create_publisher(Empty, "autonomy/dock/abort", reliable)
+        self.dock_state = ""
+        node.create_subscription(
+            String, "autonomy/dock/state", lambda m: setattr(self, "dock_state", m.data), reliable
+        )
 
     def set_hold(self, which, on):
         self.hold[which].publish(Bool(data=on))
@@ -138,13 +146,33 @@ def keyboard(node, pub, hold):
         pub.set_hold(which, on)
     gripped = True  # the payload starts in the gripper
     cut = False  # comms cut: send nothing at all, like a pulled tether link
+    auto = False  # the docking program is flying: the pilot sends nothing
+    last_dock_state = ""
     try:
         tty.setcbreak(sys.stdin.fileno())
         while rclpy.ok():
+            if pub.dock_state != last_dock_state:
+                last_dock_state = pub.dock_state
+                print(f"docking: {last_dock_state}")
+                if auto and last_dock_state.startswith(("DONE", "FAILED")):
+                    auto = False
+                    gripped = False  # the program let go of the payload, or it's done trying
+                    print("pilot has control")
             if select.select([sys.stdin], [], [], 0.05)[0]:
                 k = sys.stdin.read(1).lower()
                 if k in ("x", "\x03"):
                     break
+                if auto:
+                    pub.dock_abort.publish(Empty())  # any key: the pilot takes over
+                    auto = False
+                    print("docking aborted: pilot has control")
+                    continue
+                if k == "p" and not cut:
+                    auto = True
+                    cmd = (0, 0, 0, 0)
+                    pub.dock_start.publish(Empty())
+                    print("AUTONOMOUS DOCKING: hands off (any key takes over)")
+                    continue
                 if k == "c":
                     cut = not cut
                     print("COMMS CUT: topside silent" if cut else "comms restored")
@@ -167,7 +195,7 @@ def keyboard(node, pub, hold):
                     print(f"effort {effort:.0%}")
             if time.monotonic() > until:
                 cmd = (0, 0, 0, 0)
-            if not cut:
+            if not cut and not auto:
                 wrench(node, pub, cmd, effort)
             rclpy.spin_once(node, timeout_sec=0)
     finally:
