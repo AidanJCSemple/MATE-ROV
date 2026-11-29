@@ -23,6 +23,7 @@ that thruster_driver needs before it will spin anything. Quitting sends e-stop t
   1-9  effort (10-90 % of the force/torque below)
   h  depth hold on/off      y  heading hold on/off
   g  gripper open/close (the cargo payload's U-bolt)
+  c  cut / restore comms (MATE Task 2.6: the ROV should surface on its own)
   space  stop               x or Ctrl-C  quit
 
 Each key press holds its command for --hold seconds (default 0.5), and the wrench is republished
@@ -136,6 +137,7 @@ def keyboard(node, pub, hold):
     for which, on in holding.items():
         pub.set_hold(which, on)
     gripped = True  # the payload starts in the gripper
+    cut = False  # comms cut: send nothing at all, like a pulled tether link
     try:
         tty.setcbreak(sys.stdin.fileno())
         while rclpy.ok():
@@ -143,7 +145,12 @@ def keyboard(node, pub, hold):
                 k = sys.stdin.read(1).lower()
                 if k in ("x", "\x03"):
                     break
-                if k == "g":
+                if k == "c":
+                    cut = not cut
+                    print("COMMS CUT: topside silent" if cut else "comms restored")
+                elif cut:
+                    continue  # a cut link carries no commands
+                elif k == "g":
                     gripped = not gripped
                     pub.gripper.publish(Bool(data=gripped))
                     print(f"gripper {'closing' if gripped else 'open'}")
@@ -160,7 +167,8 @@ def keyboard(node, pub, hold):
                     print(f"effort {effort:.0%}")
             if time.monotonic() > until:
                 cmd = (0, 0, 0, 0)
-            wrench(node, pub, cmd, effort)
+            if not cut:
+                wrench(node, pub, cmd, effort)
             rclpy.spin_once(node, timeout_sec=0)
     finally:
         termios.tcsetattr(sys.stdin, termios.TCSADRAIN, settings)

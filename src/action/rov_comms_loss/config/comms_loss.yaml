@@ -6,6 +6,7 @@ comms_loss_node:
     link_timeout_s: 1.0      # topside silent this long = communications lost
     ascent_force_n: 25.0     # upward thrust while surfacing
     surface_z: -0.15         # at or above this (m) the ROV has broken the surface
+    resurface_margin: 0.25   # sinking this far below surface_z after surfacing climbs again
     depth_timeout_s: 0.5     # older depth readings count as unknown
     max_ascent_time_s: 60.0  # stop thrusting after this long whatever the depth says
     frame_id: base_link

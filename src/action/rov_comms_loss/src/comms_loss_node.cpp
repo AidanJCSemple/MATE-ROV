@@ -47,6 +47,7 @@ public:
     s.link_timeout = declare_parameter("link_timeout_s", s.link_timeout);
     s.ascent_force = declare_parameter("ascent_force_n", s.ascent_force);
     s.surface_z = declare_parameter("surface_z", s.surface_z);
+    s.resurface_margin = declare_parameter("resurface_margin", s.resurface_margin);
     s.depth_timeout = declare_parameter("depth_timeout_s", s.depth_timeout);
     s.max_ascent_time = declare_parameter("max_ascent_time_s", s.max_ascent_time);
     frame_id_ = declare_parameter<std::string>("frame_id", "base_link");

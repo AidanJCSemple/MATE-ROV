@@ -33,9 +33,10 @@ import math
 import rclpy
 from geometry_msgs.msg import Point, Quaternion
 from rclpy.node import Node
+from rclpy.qos import QoSProfile, ReliabilityPolicy
 from rov_physics_sim import thrusters as thr
 from rov_physics_sim.vehicle import Vehicle
-from std_msgs.msg import Float64, Float64MultiArray, UInt16MultiArray
+from std_msgs.msg import Bool, Float64, Float64MultiArray, UInt16MultiArray
 from visualization_msgs.msg import Marker, MarkerArray
 
 METRES_PER_NEWTON = 0.01
@@ -75,11 +76,23 @@ class EscSim(Node):
         self.create_subscription(
             UInt16MultiArray, "/rov/thruster_pwm", lambda m: self.on_pulses(m.data), 10
         )
+        # The ROV's signal lights (MATE Task 2.6 "back on the air"), drawn on top of the vehicle
+        self.lights = False
+        self.create_subscription(
+            Bool,
+            "rov/signal_lights",
+            self.on_lights,
+            QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE),
+        )
         self.create_timer(1.0, lambda: self.model_pub.publish(self.rov_model()))
         self.get_logger().info(
             f"{len(self.thrusters)} thrusters ({', '.join(t.name for t in self.thrusters)}), "
             f"{'driver thrust curve' if self.thrusters and self.thrusters[0].curve_pulse_us else 'linear PWM map'}"
         )
+
+    def on_lights(self, msg):
+        self.lights = msg.data
+        self.model_pub.publish(self.rov_model())
 
     def on_pulses(self, pulses):
         if len(pulses) != len(self.thrusters):
@@ -134,6 +147,12 @@ class EscSim(Node):
             m.scale.z = Z80_LENGTH
             m.color.r, m.color.g, m.color.b, m.color.a = 0.1, 0.45, 0.9, 0.9
             out.markers.append(m)
+        # Signal lights on top: bright yellow when on, dark when off
+        m = self._marker("signal_lights", 0, Marker.SPHERE)
+        m.pose.position.z = self.vehicle.config["envelope"]["height"] / 2 + 0.03
+        m.scale.x = m.scale.y = m.scale.z = 0.08 if self.lights else 0.05
+        m.color.r, m.color.g, m.color.b, m.color.a = (1.0, 0.9, 0.1, 1.0) if self.lights else (0.2, 0.2, 0.2, 0.8)
+        out.markers.append(m)
         return out
 
 

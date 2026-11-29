@@ -26,6 +26,7 @@ struct CommsLossSettings
   double link_timeout{1.0};  // topside silent this long = communications lost
   double ascent_force{25.0};  // upward thrust while surfacing
   double surface_z{-0.15};  // at or above this the ROV has broken the surface
+  double resurface_margin{0.25};  // sinking this far below surface_z after surfacing starts the climb again
   double depth_timeout{0.5};  // a depth reading older than this is unknown
   double max_ascent_time{60.0};  // stop thrusting after this long, whatever the depth says
 };
@@ -51,9 +52,10 @@ struct Command
  *
  * Runs on the ROV. Communications count as lost when no topside message (the pilot's e-stop heartbeat) has arrived
  * for link_timeout. An explicit e-stop always wins: if topside's last heartbeat said stop, the ROV never thrusts on
- * its own and simply floats up on its positive buoyancy. While ascending it stops at the surface, when the depth is
- * unknown it keeps thrusting for at most max_ascent_time, and once surfaced it turns the thrusters off (positive
- * buoyancy keeps it there) and turns on the signal lights. Any topside message returns control at once.
+ * its own and simply floats up on its positive buoyancy. Once it breaks the surface it turns the thrusters off and the
+ * signal lights on; if it then sinks back more than resurface_margin (a positively buoyant ROV won't, one carrying a
+ * heavy payload will) it climbs again, lights still on. With no depth reading it thrusts for at most
+ * max_ascent_time. Any topside message returns control at once.
  * No ROS in here, so it can be unit tested.
  */
 class CommsLossLogic
@@ -80,6 +82,7 @@ private:
   double depth_z_{0.0};
   std::optional<double> lost_since_;
   bool surfaced_{false};
+  bool signalled_{false};
 };
 
 }  // namespace rov_comms_loss

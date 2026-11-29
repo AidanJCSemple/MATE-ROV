@@ -52,6 +52,19 @@ TEST_CASE("Silence: thrust up, stop at the surface, then signal", "[comms_loss]"
   REQUIRE(l.update(11.0).state == State::kSurfaced);
 }
 
+TEST_CASE("Sinking back after surfacing climbs again, lights still on", "[comms_loss]")
+{
+  CommsLossLogic l;
+  l.on_topside(0.0, false);
+  l.on_depth(5.0, -0.1);
+  REQUIRE(l.update(5.0).state == State::kSurfaced);
+  l.on_depth(9.0, -0.6);  // a heavy payload dragging it down
+  const auto cmd = l.update(9.0);
+  REQUIRE(cmd.state == State::kAscending);
+  REQUIRE(cmd.heave);
+  REQUIRE(cmd.lights);
+}
+
 TEST_CASE("An e-stop before the silence is never overridden", "[comms_loss]")
 {
   CommsLossLogic l;

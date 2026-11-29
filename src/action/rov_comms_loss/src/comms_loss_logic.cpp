@@ -29,6 +29,7 @@ void CommsLossLogic::on_topside(double t, bool estop)
   last_estop_ = estop;
   lost_since_.reset();
   surfaced_ = false;
+  signalled_ = false;
 }
 
 void CommsLossLogic::on_depth(double t, double z)
@@ -54,11 +55,14 @@ Command CommsLossLogic::update(double t)
   }
   const bool depth_known = depth_t_ && t - *depth_t_ < s_.depth_timeout;
   if (depth_known && depth_z_ >= s_.surface_z) {
-    surfaced_ = true;  // latches: bobbing back under a little doesn't restart the climb
+    surfaced_ = true;
+    signalled_ = true;  // the lights stay on from the first time it breaks the surface
+  } else if (depth_known && depth_z_ < s_.surface_z - s_.resurface_margin) {
+    surfaced_ = false;  // sinking again (e.g. carrying a heavy payload): climb back up
   }
+  cmd.lights = signalled_;
   if (surfaced_ || t - *lost_since_ > s_.max_ascent_time) {
     cmd.state = State::kSurfaced;
-    cmd.lights = surfaced_;
     return cmd;
   }
   cmd.state = State::kAscending;
