@@ -93,7 +93,37 @@ Eigen::VectorXd Allocator::allocate(const Wrench & wrench) const
   if (worst > 1.0) {
     forces /= worst;
   }
+
+  // Current cap: scaling every force by s scales the total current by s^1.5
+  if (current_budget_a_ > 0.0) {
+    const double amps = current_a(forces);
+    if (amps > current_budget_a_) {
+      forces *= std::pow(current_budget_a_ / amps, 2.0 / 3.0);
+    }
+  }
   return forces;
+}
+
+void Allocator::set_current_limit(double budget_a, double amps_at_max)
+{
+  if (budget_a < 0.0) {
+    throw std::invalid_argument("the current budget can't be negative");
+  }
+  if (budget_a > 0.0 && amps_at_max <= 0.0) {
+    throw std::invalid_argument("a current budget needs a positive current at full thrust");
+  }
+  current_budget_a_ = budget_a;
+  amps_at_max_ = amps_at_max;
+}
+
+double Allocator::current_a(const Eigen::VectorXd & forces) const
+{
+  double total = 0.0;
+  for (Eigen::Index i = 0; i < forces.size(); ++i) {
+    const double limit = forces[i] >= 0.0 ? max_forward_n_ : max_reverse_n_;
+    total += amps_at_max_ * std::pow(std::abs(forces[i]) / limit, 1.5);
+  }
+  return total;
 }
 
 double Allocator::reach(int axis) const

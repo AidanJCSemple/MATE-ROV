@@ -41,6 +41,8 @@ ThrustAllocatorNode::ThrustAllocatorNode(const rclcpp::NodeOptions & options)
   declare_parameter<double>("max_forward_n", 35.3);
   declare_parameter<double>("max_reverse_n", 31.4);
   declare_parameter<std::string>("frame_id", "base_link");
+  declare_parameter<double>("max_total_current_a", 0.0);
+  declare_parameter<double>("current_at_max_thrust_a", 13.5);
 }
 
 ThrustAllocatorNode::CallbackReturn ThrustAllocatorNode::on_configure(const rclcpp_lifecycle::State &)
@@ -60,6 +62,8 @@ ThrustAllocatorNode::CallbackReturn ThrustAllocatorNode::on_configure(const rclc
   }
   try {
     allocator_.emplace(thrusters, max_forward_n, max_reverse_n, groups);
+    allocator_->set_current_limit(
+      get_parameter("max_total_current_a").as_double(), get_parameter("current_at_max_thrust_a").as_double());
   } catch (const std::exception & e) {
     RCLCPP_ERROR(get_logger(), "Invalid thruster layout: %s", e.what());
     return CallbackReturn::FAILURE;

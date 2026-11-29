@@ -157,3 +157,33 @@ TEST_CASE("Groups need one label per thruster", "[allocation]")
   const Allocator relabelled(vectored_six(), 50.0, 40.0, {7, -1, 3, 9, 42, 42});
   REQUIRE(relabelled.group_count() == 5);
 }
+
+TEST_CASE("The current cap keeps the total under budget and the wrench's direction", "[allocation]")
+{
+  Allocator allocator(vectored_six(), 35.3, 31.4);
+  allocator.set_current_limit(20.0, 13.5);
+  // A hard surge, dive and turn: well over 20 A uncapped
+  const Wrench requested = wrench(80.0, 0.0, -50.0, 0.0, 0.0, 4.0);
+  const Eigen::VectorXd forces = allocator.allocate(requested);
+  REQUIRE_THAT(allocator.current_a(forces), WithinAbs(20.0, 1e-6));
+  const Wrench made = allocator.matrix() * forces;
+  REQUIRE_THAT(made[2] / made[0], WithinAbs(-50.0 / 80.0, 1e-6));
+  REQUIRE_THAT(made[5] / made[0], WithinAbs(4.0 / 80.0, 1e-6));
+}
+
+TEST_CASE("Small commands are not touched by the current cap", "[allocation]")
+{
+  Allocator capped(vectored_six(), 35.3, 31.4);
+  capped.set_current_limit(20.0, 13.5);
+  const Allocator uncapped(vectored_six(), 35.3, 31.4);
+  const Wrench gentle = wrench(10.0, 0.0, 5.0, 0.0, 0.0, 0.0);
+  REQUIRE((capped.allocate(gentle) - uncapped.allocate(gentle)).norm() < 1e-12);
+  REQUIRE(capped.current_a(capped.allocate(gentle)) < 20.0);
+}
+
+TEST_CASE("A current budget needs a current model", "[allocation]")
+{
+  Allocator allocator(vectored_six(), 35.3, 31.4);
+  REQUIRE_THROWS_AS(allocator.set_current_limit(20.0, 0.0), std::invalid_argument);
+  REQUIRE_THROWS_AS(allocator.set_current_limit(-1.0, 13.5), std::invalid_argument);
+}

@@ -51,6 +51,19 @@ public:
   /// One force in N per thruster, in the order the thrusters were given.
   Eigen::VectorXd allocate(const Wrench & wrench) const;
 
+  /**
+   * @brief Caps the thrusters' total current, for a supply (MATE: 12 V, 25 A) that can't run them all at full.
+   *
+   * Each thruster is modelled as drawing `amps_at_max` at its force limit and amps_at_max * (F / limit)^1.5 below it,
+   * the usual propeller relation (power ~ thrust^1.5). When the forces would draw more than `budget_a` in total, all
+   * of them are scaled down together, keeping the wrench's direction. A budget of 0 turns the cap off.
+   * @throws std::invalid_argument for a negative budget, or a budget without a positive amps_at_max
+   */
+  void set_current_limit(double budget_a, double amps_at_max);
+
+  /// Estimated total current (A) the thrusters draw at these forces; 0 when no current model is set.
+  double current_a(const Eigen::VectorXd & forces) const;
+
   /// The 6xN allocation matrix B.
   const Eigen::MatrixXd & matrix() const {return matrix_;}
 
@@ -71,6 +84,8 @@ private:
   double max_forward_n_;
   double max_reverse_n_;
   int rank_{0};
+  double current_budget_a_{0.0};
+  double amps_at_max_{0.0};
 };
 
 /// Builds thrusters from the node's flat [x, y, z, x, y, z, ...] parameter arrays.
