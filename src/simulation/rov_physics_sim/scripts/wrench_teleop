@@ -14,14 +14,14 @@
 # limitations under the License.
 """Fly the sim from the keyboard: publishes the body wrench for the thrust allocator.
 
-It publishes on controls/wrench (Jerry's thrust_allocator) and /rov/cmd_wrench (Kenley's), and
-sends the pilot/estop heartbeat (false: not stopped) that thruster_driver needs before it will
-spin anything. Quitting sends e-stop true.
+It publishes on pilot/wrench (to depth_hold, then Jerry's thrust_allocator) and /rov/cmd_wrench
+(Kenley's allocator), and sends the pilot/estop heartbeat (false: not stopped) that
+thruster_driver needs before it will spin anything. Quitting sends e-stop true.
 
   w/s  surge forward/back     a/d  sway left/right
   r/f  heave up/down          q/e  yaw left/right
   1-9  effort (10-90 % of the force/torque below)
-  space  stop               x or Ctrl-C  quit
+  h  depth hold on/off      space  stop        x or Ctrl-C  quit
 
 Each key press holds its command for --hold seconds (default 0.5), and the wrench is republished
 at 20 Hz, so the allocator's 0.25 s watchdog stays fed. Run it in its own terminal:
@@ -56,10 +56,11 @@ KEYS = {
     "e": (0, 0, 0, -1),
 }
 
-# (seconds, surge, sway, heave, yaw) as fractions of FORCE / TORQUE
+# (seconds, surge, sway, heave, yaw) as fractions of FORCE / TORQUE. With depth hold on, the
+# pauses hold the depth the dive reached instead of floating back up.
 DEMO = [
     (4, 0, 0, -0.6, 0),  # dive
-    (3, 0, 0, 0, 0),
+    (6, 0, 0, 0, 0),  # let go: depth hold keeps it there
     (4, 0.5, 0, 0, 0),  # surge
     (3, 0, 0, 0, 0),
     (4, 0, 0.5, 0, 0),  # sway left
@@ -77,12 +78,12 @@ class Publishers:
 
     def __init__(self, node):
         self.wrench = [
-            node.create_publisher(WrenchStamped, "controls/wrench", 10),
+            node.create_publisher(WrenchStamped, "pilot/wrench", 10),
             node.create_publisher(WrenchStamped, "/rov/cmd_wrench", 10),
         ]
-        self.estop = node.create_publisher(
-            Bool, "pilot/estop", QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE)
-        )
+        reliable = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE)
+        self.estop = node.create_publisher(Bool, "pilot/estop", reliable)
+        self.hold = node.create_publisher(Bool, "pilot/depth_hold", reliable)
 
     def publish(self, m, stop=False):
         for p in self.wrench:
@@ -102,7 +103,8 @@ def wrench(node, pub, cmd, effort, stop=False):
 
 
 def demo(node, pub):
-    print("waiting 4 s for the ESCs to arm")
+    pub.hold.publish(Bool(data=True))
+    print("depth hold on; waiting 4 s for the ESCs to arm")
     end = time.monotonic() + 4.0
     while time.monotonic() < end:
         wrench(node, pub, (0, 0, 0, 0), 0)
@@ -118,7 +120,9 @@ def demo(node, pub):
 def keyboard(node, pub, hold):
     print(__doc__.split("\n\n")[2])
     settings = termios.tcgetattr(sys.stdin)
-    cmd, effort, until = (0, 0, 0, 0), 0.5, 0.0
+    cmd, effort, until, holding = (0, 0, 0, 0), 0.5, 0.0, True
+    pub.hold.publish(Bool(data=holding))
+    print("depth hold on")
     try:
         tty.setcbreak(sys.stdin.fileno())
         while rclpy.ok():
@@ -126,7 +130,11 @@ def keyboard(node, pub, hold):
                 k = sys.stdin.read(1).lower()
                 if k in ("x", "\x03"):
                     break
-                if k in KEYS:
+                if k == "h":
+                    holding = not holding
+                    pub.hold.publish(Bool(data=holding))
+                    print(f"depth hold {'on' if holding else 'off'}")
+                elif k in KEYS:
                     cmd, until = KEYS[k], time.monotonic() + hold
                 elif k == " ":
                     cmd = (0, 0, 0, 0)

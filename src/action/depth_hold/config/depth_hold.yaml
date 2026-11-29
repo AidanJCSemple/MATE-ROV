@@ -1,0 +1,13 @@
+# Depth hold tuning. Forces in N, depth as z in m (up positive, surface 0).
+# Tuned in rov_physics_sim on the placeholder vehicle (11.5 kg, ~2 % positive); retune on the real ROV.
+depth_hold_node:
+  ros__parameters:
+    enabled: true          # toggled at run time on pilot/depth_hold (std_msgs/Bool)
+    kp: 60.0               # N per m of depth error
+    ki: 10.0               # N per m*s; learns the steady push the buoyancy needs
+    kd: 40.0               # N per m/s of vertical speed
+    max_force: 60.0        # heave the controller may ask for
+    integral_limit: 20.0   # N
+    derivative_tau: 0.3    # s, low-pass on the vertical speed (the Bar30 is noisy)
+    pilot_deadband: 0.5    # N; pilot heave above this overrides the hold
+    depth_timeout_s: 0.5   # no depth for this long: pass the pilot through

@@ -175,6 +175,22 @@ def _setup(context):
         thruster_nodes += _lifecycle(
             "thruster_driver", "thruster_driver_node", [driver_cfg, {"backend": "fake"}]
         )
+        # Depth hold between the pilot and the allocator: pilot/wrench -> controls/wrench.
+        # With depth_hold:=false it starts off (the pilot passes straight through); the
+        # teleop's h key toggles it either way.
+        thruster_nodes.append(
+            Node(
+                package="depth_hold",
+                executable="depth_hold_node",
+                parameters=[
+                    os.path.join(
+                        get_package_share_directory("depth_hold"), "config", "depth_hold.yaml"
+                    ),
+                    {"enabled": arg("depth_hold") == "true", "use_sim_time": True},
+                ],
+                output="screen",
+            )
+        )
 
     gz_args = ("-r -s " if arg("headless") == "true" else "-r ") + world_file
     return [
@@ -252,6 +268,11 @@ def generate_launch_description():
                 "thrusters",
                 default_value="true",
                 description="Add the thrusters, the thrust allocator and the ESC stand-in",
+            ),
+            DeclareLaunchArgument(
+                "depth_hold",
+                default_value="true",
+                description="Start with depth hold on (controls:=jerry)",
             ),
             DeclareLaunchArgument(
                 "sensor_noise",
