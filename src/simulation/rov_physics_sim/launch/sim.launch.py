@@ -47,7 +47,7 @@ from rov_physics_sim.vehicle import Vehicle
 PKG = "rov_physics_sim"
 
 
-def _lifecycle(package, name, params):
+def _lifecycle(package, name, params, remappings=()):
     """A lifecycle node that configures itself at launch and activates once configured."""
     node = LifecycleNode(
         package=package,
@@ -55,6 +55,7 @@ def _lifecycle(package, name, params):
         name=name,
         namespace="",
         parameters=params,
+        remappings=list(remappings),
         output="screen",
     )
     configure = EmitEvent(
@@ -204,11 +205,29 @@ def _setup(context):
     if use_thrusters and controls == "jerry":
         # Jerry's controls stack, as the real ROV runs it:
         # controls/wrench -> thrust_allocator -> thrusters/forces -> thruster_driver
-        # -> thrusters/pulses_us. The driver runs its fake PWM board, and also needs a
-        # pilot/estop heartbeat (false) before it moves anything; wrench_teleop sends one.
+        # -> thrusters/pulses_us. The driver runs its fake PWM board, and needs an e-stop
+        # heartbeat (false) before it moves anything. Topside's heartbeat (pilot/estop, sent by
+        # wrench_teleop) reaches it through rov_comms_loss on rov/estop, so the ROV can still
+        # surface on its own when topside goes silent (MATE Task 2.6).
         thruster_nodes += _lifecycle("thrust_allocator", "thrust_allocator_node", [allocator_cfg])
         thruster_nodes += _lifecycle(
-            "thruster_driver", "thruster_driver_node", [driver_cfg, {"backend": "fake"}]
+            "thruster_driver",
+            "thruster_driver_node",
+            [driver_cfg, {"backend": "fake"}],
+            remappings=[("pilot/estop", "rov/estop")],
+        )
+        thruster_nodes.append(
+            Node(
+                package="rov_comms_loss",
+                executable="comms_loss_node",
+                parameters=[
+                    os.path.join(
+                        get_package_share_directory("rov_comms_loss"), "config", "comms_loss.yaml"
+                    ),
+                    {"use_sim_time": True},
+                ],
+                output="screen",
+            )
         )
         # Depth and heading hold between the pilot and the allocator:
         # pilot/wrench -> controls/wrench. depth_hold:=false / heading_hold:=false start a
