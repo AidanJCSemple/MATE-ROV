@@ -57,24 +57,28 @@ ros2 launch rov_physics_sim sim.launch.py headless:=true
 
 ## Flying it
 
-The thruster chain is the real robot's, with Gazebo in place of the ESCs:
+The control chain is the real robot's (`controls:=jerry`, the default), with Gazebo in place of
+the ESCs and the water:
 
 ```text
-/rov/cmd_wrench --> thrust_allocator_node --> /rov/thruster_pwm --> esc_sim --> Gazebo Thruster systems
- (WrenchStamped)     (rov_thrust_allocator)     (1100-1900 us)                    (one per thruster)
+wrench_teleop -> pilot/wrench -> rov_hold (depth + heading hold) -> controls/wrench
+  -> thrust_allocator -> thrusters/forces -> thruster_driver -> thrusters/pulses_us
+  -> esc_sim -> Gazebo Thruster systems          (sensor_sim feeds depth and the gyro back to rov_hold)
 ```
 
 In a second terminal in the container:
 
 ```bash
 source install/setup.bash
-ros2 run rov_physics_sim wrench_teleop          # w/s surge, a/d sway, r/f heave, q/e yaw, 1-9 effort
-ros2 run rov_physics_sim wrench_teleop --demo   # scripted tour: dive, surge, sway, yaw, surface
+ros2 run rov_physics_sim wrench_teleop          # w/s a/d r/f q/e, 1-9 effort, h depth hold, y heading hold
+ros2 run rov_physics_sim wrench_teleop --demo   # scripted tour: dive and hold, surge, sway, yaw, surface
 ```
 
-The allocator zeroes the thrusters 0.25 s after the last command, as it will on the real ROV.
-The thruster layout and limits live in `src/action/rov_thrust_allocator/config/thrusters.yaml`,
-shared by the allocator and the sim, so both always agree on where the thrusters are.
+The driver holds every thruster at neutral until the ESCs have armed (3 s) and while the
+`pilot/estop` heartbeat or the forces stop; the teleop sends both. Thruster layout and limits:
+`src/interfacing/thrust_allocator/config/thrust_allocator.yaml`, the thrust curve:
+`src/interfacing/thruster_driver/config/thruster_driver.yaml`, hold gains:
+`src/action/rov_hold/config/hold.yaml`. The sim reads the same files, so it always agrees with them.
 
 ## Topics
 

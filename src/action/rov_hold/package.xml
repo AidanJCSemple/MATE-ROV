@@ -1,9 +1,9 @@
 <?xml version="1.0"?>
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
-  <name>depth_hold</name>
+  <name>rov_hold</name>
   <version>0.1.0</version>
-  <description>Holds the ROV's depth from the Bar30 reading by choosing the heave force; the pilot can still move it up and down</description>
+  <description>Depth hold (Bar30) and heading hold (IMU gyro) between the pilot and the thrust allocator; the pilot can still move the ROV on every axis</description>
   <maintainer email="aidanjcsemple@gmail.com">WUTT</maintainer>
   <license>Apache 2.0</license>
 
@@ -12,6 +12,7 @@
   <depend>geometry_msgs</depend>
   <depend>nav_msgs</depend>
   <depend>rclcpp</depend>
+  <depend>sensor_msgs</depend>
   <depend>std_msgs</depend>
 
   <test_depend>wato_test</test_depend>

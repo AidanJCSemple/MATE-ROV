@@ -1,0 +1,23 @@
+# Depth and heading hold tuning. Tuned in rov_physics_sim on the placeholder vehicle (11.5 kg,
+# ~2 % positive); retune on the real ROV. Both holds toggle at run time on pilot/depth_hold and
+# pilot/heading_hold (std_msgs/Bool).
+hold_node:
+  ros__parameters:
+    sensor_timeout_s: 0.5      # a hold whose sensor is quiet this long hands its axis to the pilot
+    depth:                     # forces in N, depth as z in m (up positive, surface 0)
+      enabled: true
+      kp: 60.0                 # N per m of depth error
+      ki: 10.0                 # N per m*s; learns the steady push the buoyancy needs
+      kd: 40.0                 # N per m/s of vertical speed
+      max_force: 60.0
+      integral_limit: 20.0
+      derivative_tau: 0.3      # s, low-pass on the vertical speed (the Bar30 is noisy)
+      pilot_deadband: 0.5      # N; pilot heave above this overrides the hold
+    heading:                   # torques in N*m, heading in rad from the integrated gyro
+      enabled: true
+      kp: 4.0                  # N*m per rad of heading error
+      ki: 0.5                  # learns a steady turning disturbance (tether, lopsided thrust)
+      kd: 2.0                  # N*m per rad/s of yaw rate
+      max_torque: 10.0
+      integral_limit: 3.0
+      pilot_deadband: 0.2      # N*m; pilot yaw above this overrides the hold

@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 cmake_minimum_required(VERSION 3.8)
-project(depth_hold)
+project(rov_hold)
 
 if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
   add_compile_options(-Wall -Wextra -Wpedantic)
@@ -22,32 +22,35 @@ find_package(ament_cmake REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
 find_package(rclcpp REQUIRED)
+find_package(sensor_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
 
-add_library(depth_controller src/depth_controller.cpp)
-target_include_directories(depth_controller
+add_library(hold_controllers src/depth_controller.cpp src/heading_controller.cpp)
+target_include_directories(hold_controllers
   PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:include>
 )
 
-add_executable(depth_hold_node src/depth_hold_node.cpp)
-target_link_libraries(depth_hold_node
-  depth_controller
+add_executable(hold_node src/hold_node.cpp)
+target_link_libraries(hold_node
+  hold_controllers
   rclcpp::rclcpp
   ${geometry_msgs_TARGETS}
   ${nav_msgs_TARGETS}
+  ${sensor_msgs_TARGETS}
   ${std_msgs_TARGETS}
 )
 
-install(TARGETS depth_controller ARCHIVE DESTINATION lib LIBRARY DESTINATION lib)
-install(TARGETS depth_hold_node DESTINATION lib/${PROJECT_NAME})
+install(TARGETS hold_controllers ARCHIVE DESTINATION lib LIBRARY DESTINATION lib)
+install(TARGETS hold_node DESTINATION lib/${PROJECT_NAME})
 install(DIRECTORY include/ DESTINATION include)
 install(DIRECTORY config DESTINATION share/${PROJECT_NAME})
 
 if(BUILD_TESTING)
   find_package(wato_test REQUIRED)
-  add_wato_test(test_depth_controller test/test_depth_controller.cpp LIBRARIES depth_controller)
+  add_wato_test(test_depth_controller test/test_depth_controller.cpp LIBRARIES hold_controllers)
+  add_wato_test(test_heading_controller test/test_heading_controller.cpp LIBRARIES hold_controllers)
 endif()
 
 ament_package()

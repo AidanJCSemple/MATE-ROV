@@ -17,11 +17,11 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
-#include "depth_hold/depth_controller.hpp"
+#include "rov_hold/depth_controller.hpp"
 
 using Catch::Matchers::WithinAbs;
-using depth_hold::DepthController;
-using depth_hold::DepthGains;
+using rov_hold::DepthController;
+using rov_hold::DepthGains;
 
 namespace
 {
@@ -44,7 +44,7 @@ struct Plant
 
 }  // namespace
 
-TEST_CASE("Hold keeps a positively buoyant ROV at its depth", "[depth_hold]")
+TEST_CASE("Hold keeps a positively buoyant ROV at its depth", "[rov_hold]")
 {
   DepthController c;
   Plant p;
@@ -62,7 +62,7 @@ TEST_CASE("Hold keeps a positively buoyant ROV at its depth", "[depth_hold]")
   REQUIRE_THAT(force, WithinAbs(-p.buoyancy, 0.3));
 }
 
-TEST_CASE("The pilot's heave passes through and the target follows", "[depth_hold]")
+TEST_CASE("The pilot's heave passes through and the target follows", "[rov_hold]")
 {
   DepthController c;
   REQUIRE_THAT(c.update(0.0, -1.0, -20.0, true), WithinAbs(-20.0, 1e-12));
@@ -75,7 +75,7 @@ TEST_CASE("The pilot's heave passes through and the target follows", "[depth_hol
   REQUIRE_THAT(c.target(), WithinAbs(-1.5, 1e-12));
 }
 
-TEST_CASE("Disabled, the controller only passes the pilot through", "[depth_hold]")
+TEST_CASE("Disabled, the controller only passes the pilot through", "[rov_hold]")
 {
   DepthController c;
   REQUIRE_THAT(c.update(0.0, -2.0, 0.0, false), WithinAbs(0.0, 1e-12));
@@ -83,7 +83,7 @@ TEST_CASE("Disabled, the controller only passes the pilot through", "[depth_hold
   REQUIRE_FALSE(c.holding());
 }
 
-TEST_CASE("The output is clamped and the integral doesn't wind up", "[depth_hold]")
+TEST_CASE("The output is clamped and the integral doesn't wind up", "[rov_hold]")
 {
   DepthGains g;
   g.max_force = 10.0;

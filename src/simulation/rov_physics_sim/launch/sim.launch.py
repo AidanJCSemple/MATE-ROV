@@ -175,18 +175,20 @@ def _setup(context):
         thruster_nodes += _lifecycle(
             "thruster_driver", "thruster_driver_node", [driver_cfg, {"backend": "fake"}]
         )
-        # Depth hold between the pilot and the allocator: pilot/wrench -> controls/wrench.
-        # With depth_hold:=false it starts off (the pilot passes straight through); the
-        # teleop's h key toggles it either way.
+        # Depth and heading hold between the pilot and the allocator:
+        # pilot/wrench -> controls/wrench. depth_hold:=false / heading_hold:=false start a
+        # hold off (the pilot passes straight through); the teleop's h / y keys toggle them.
         thruster_nodes.append(
             Node(
-                package="depth_hold",
-                executable="depth_hold_node",
+                package="rov_hold",
+                executable="hold_node",
                 parameters=[
-                    os.path.join(
-                        get_package_share_directory("depth_hold"), "config", "depth_hold.yaml"
-                    ),
-                    {"enabled": arg("depth_hold") == "true", "use_sim_time": True},
+                    os.path.join(get_package_share_directory("rov_hold"), "config", "hold.yaml"),
+                    {
+                        "depth.enabled": arg("depth_hold") == "true",
+                        "heading.enabled": arg("heading_hold") == "true",
+                        "use_sim_time": True,
+                    },
                 ],
                 output="screen",
             )
@@ -273,6 +275,11 @@ def generate_launch_description():
                 "depth_hold",
                 default_value="true",
                 description="Start with depth hold on (controls:=jerry)",
+            ),
+            DeclareLaunchArgument(
+                "heading_hold",
+                default_value="true",
+                description="Start with heading hold on (controls:=jerry)",
             ),
             DeclareLaunchArgument(
                 "sensor_noise",

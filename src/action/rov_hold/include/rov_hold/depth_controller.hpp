@@ -14,7 +14,7 @@
 
 #pragma once
 
-namespace depth_hold
+namespace rov_hold
 {
 
 /// Tuning for DepthController. Forces in N, depths as z in m (up positive, surface 0), times in s.
@@ -65,4 +65,4 @@ private:
   double speed_{0.0};  // filtered vertical speed, m/s
 };
 
-}  // namespace depth_hold
+}  // namespace rov_hold

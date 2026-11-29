@@ -12,12 +12,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include "depth_hold/depth_controller.hpp"
+#include "rov_hold/depth_controller.hpp"
 
 #include <algorithm>
 #include <cmath>
 
-namespace depth_hold
+namespace rov_hold
 {
 
 DepthController::DepthController(const DepthGains & gains)
@@ -74,4 +74,4 @@ double DepthController::update(double t, double z, double pilot_heave, bool enab
   return out;
 }
 
-}  // namespace depth_hold
+}  // namespace rov_hold
