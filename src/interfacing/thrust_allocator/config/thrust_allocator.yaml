@@ -45,7 +45,8 @@
     max_forward_n: 35.3
     max_reverse_n: 31.4
     frame_id: base_link
-    # Total current cap (A) across all thrusters; 0 turns it off. MATE PIONEER at 12 V allows 25 A for the whole ROV,
-    # so 20 A leaves ~5 A for the Pi, cameras and sensors. Ask electrical for the real number.
-    max_total_current_a: 20.0
+    # Total current cap (A) across all thrusters; 0 turns it off. MATE PIONEER at 12 V allows 25 A for the whole ROV;
+    # the team caps the thrusters at 5 A for now (Amit, Nov 2026): full power isn't needed. That leaves about 7 N per
+    # corner thruster when all four push (about 20 N of surge) and about 23 N of heave.
+    max_total_current_a: 5.0
     current_at_max_thrust_a: 13.5  # one Z80E-290 at 12 V and full thrust
