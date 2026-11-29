@@ -21,7 +21,8 @@ From the true pose and velocity (/sim/ground_truth), with Gaussian noise:
                                distance along the beam to the pool floor, frame ping2_link; nothing
                                published when the beam misses or the floor is out of range
   /sensors/camera_down/imu     sensor_msgs/Imu, 50 Hz     like the down D435i's IMU: angular velocity and
-                               specific force (gravity included), no orientation
+                               specific force (gravity included), no orientation; the gyro carries a
+                               slowly wandering bias, so headings integrated from it drift
 and a static base_link -> ping2_link transform (the Ping2 looking straight down).
 
 Mounting positions are parameters; the defaults are guesses until Mech places the sensors.
@@ -51,6 +52,11 @@ class SensorSim(Node):
         self.depth_stddev = p("depth_stddev", 0.02).value  # bar30_node's default variance, 0.0004 m^2
         self.altitude_stddev = p("altitude_stddev", 0.01).value  # plus 0.5 % of range
         self.gyro_stddev = p("gyro_stddev", 0.005).value
+        # Gyro bias: a calibrated MEMS gyro (the D435i's BMI055) still starts a few mrad/s off and
+        # wanders. It is what makes a heading integrated from the gyro drift, as it will in the pool.
+        bias0 = p("gyro_bias_stddev", 0.003).value  # rad/s, the turn-on bias spread
+        self.gyro_bias_walk = p("gyro_bias_walk", 0.0003).value  # rad/s per sqrt(s)
+        self.gyro_bias = [self.n(bias0) for _ in range(3)]
         self.accel_stddev = p("accel_stddev", 0.05).value
         self.floor_z = -float(pool_world.load(pool_cfg)["pool"]["depth"])
 
@@ -89,6 +95,7 @@ class SensorSim(Node):
             raw = tuple((v_world[i] - self.prev[1][i]) / dt for i in range(3))
             # Differencing a 50 Hz velocity is noisy; a light low-pass keeps it believable
             self.accel = tuple(0.7 * self.accel[i] + 0.3 * raw[i] for i in range(3))
+            self.gyro_bias = [b + self.n(self.gyro_bias_walk * math.sqrt(dt)) for b in self.gyro_bias]
         self.prev = (t, v_world)
         self.truth = (msg.header.stamp, pos, q)
 
@@ -96,9 +103,10 @@ class SensorSim(Node):
         imu.header.stamp = msg.header.stamp
         imu.header.frame_id = "base_link"
         imu.orientation_covariance[0] = -1.0  # no orientation, like the D435i
-        imu.angular_velocity.x = twist.angular.x + self.n(self.gyro_stddev)
-        imu.angular_velocity.y = twist.angular.y + self.n(self.gyro_stddev)
-        imu.angular_velocity.z = twist.angular.z + self.n(self.gyro_stddev)
+        bx, by, bz = self.gyro_bias
+        imu.angular_velocity.x = twist.angular.x + bx + self.n(self.gyro_stddev)
+        imu.angular_velocity.y = twist.angular.y + by + self.n(self.gyro_stddev)
+        imu.angular_velocity.z = twist.angular.z + bz + self.n(self.gyro_stddev)
         f = sensors.specific_force(q, self.accel)
         imu.linear_acceleration.x = f[0] + self.n(self.accel_stddev)
         imu.linear_acceleration.y = f[1] + self.n(self.accel_stddev)
