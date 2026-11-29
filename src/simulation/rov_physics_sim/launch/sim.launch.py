@@ -189,6 +189,19 @@ def _setup(context):
             output="screen",
         ),
         *thruster_nodes,
+        # Depth (Bar30), altitude (Ping2) and IMU, on the real drivers' topics
+        Node(
+            package=PKG,
+            executable="sensor_sim",
+            parameters=[
+                {
+                    "pool_config": pool_cfg,
+                    "noise": arg("sensor_noise") == "true",
+                    "use_sim_time": True,
+                }
+            ],
+            output="screen",
+        ),
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(
                 os.path.join(
@@ -239,6 +252,11 @@ def generate_launch_description():
                 "thrusters",
                 default_value="true",
                 description="Add the thrusters, the thrust allocator and the ESC stand-in",
+            ),
+            DeclareLaunchArgument(
+                "sensor_noise",
+                default_value="true",
+                description="Add Gaussian noise to the simulated depth, altitude and IMU",
             ),
             DeclareLaunchArgument(
                 "controls",

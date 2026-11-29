@@ -83,10 +83,18 @@ shared by the allocator and the sim, so both always agree on where the thrusters
 | `/clock` | `rosgraph_msgs/Clock` | Sim time |
 | `/sim/ground_truth` | `nav_msgs/Odometry` | True pose in `world` (surface at z = 0, up is +z) and body-frame velocity, 50 Hz. Same name as `rov_gazebo_sim` |
 | `/tf` | `tf2_msgs/TFMessage` | `world` -> `base_link` |
-| `/rov/cmd_wrench` (subscribed) | `geometry_msgs/WrenchStamped` | Desired force and torque in `base_link`, to the allocator |
-| `/rov/thruster_normalized`, `/rov/thruster_pwm` | `std_msgs/Float64MultiArray`, `UInt16MultiArray` | The allocator's output, one value per thruster |
-| `/sim/thruster_force` | `std_msgs/Float64MultiArray` | Thrust per thruster (N), in `thruster_names` order |
-| `/sim/thruster_markers` | `visualization_msgs/MarkerArray` | Thrust arrows in `base_link`, 1 cm per newton |
+| `/controls/wrench` (subscribed, `controls:=jerry`) | `geometry_msgs/WrenchStamped` | Desired force and torque in `base_link`, to `thrust_allocator` |
+| `/pilot/estop` (subscribed, `controls:=jerry`) | `std_msgs/Bool` | Heartbeat `thruster_driver` needs (false = run); `wrench_teleop` sends it |
+| `/thrusters/forces`, `/thrusters/pulses_us` | `std_msgs/Float64MultiArray` | The allocator's forces (N) and the driver's ESC pulses (us); the sim reads the pulses |
+| `/rov/cmd_wrench`, `/rov/thruster_pwm` | | The same, for `controls:=kenley` (`rov_thrust_allocator`) |
+| `/sim/thruster_force` | `std_msgs/Float64MultiArray` | Thrust per thruster (N), in the allocator's order |
+| `/sim/thruster_markers`, `/sim/rov_model` | `visualization_msgs/MarkerArray` | Thrust arrows (1 cm per newton) and the vehicle's volumes and Z80s, in `base_link` |
+| `/sensors/depth` | `nav_msgs/Odometry` | Like `pressure_driver`'s Bar30: z = -depth in `odom`, 10 Hz, noise 0.02 m |
+| `/sensors/altitude` | `sensor_msgs/Range` | Like `altimeter_driver`'s Ping2: range to the floor in `ping2_link`, 10 Hz, none outside 0.3-50 m |
+| `/sensors/camera_down/imu` | `sensor_msgs/Imu` | Like the down D435i: gyro and specific force (gravity included), no orientation, 50 Hz, in `base_link` |
+
+The sensor mounting positions are `sensor_sim` parameters (`bar30_offset`, `ping2_offset`), guesses
+until Mech places the sensors. `sensor_noise:=false` turns the noise off.
 
 ## The world
 
