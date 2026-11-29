@@ -21,6 +21,8 @@ from dataclasses import dataclass
 
 import yaml
 
+from rov_physics_sim.thrusters import sdf as thruster_sdf
+
 GRAVITY = 9.81
 
 
@@ -177,9 +179,17 @@ class Vehicle:
     # ---------------------------------------------------------------- SDF
 
     def sdf(
-        self, name="rov", pose=(0, 0, 0, 0, 0, 0), mesh_uri=None, show_volumes=False
+        self,
+        name="rov",
+        pose=(0, 0, 0, 0, 0, 0),
+        mesh_uri=None,
+        show_volumes=False,
+        thrusters=None,
     ):
-        """The <model> element for this vehicle, as a string."""
+        """The <model> element for this vehicle, as a string.
+
+        thrusters: list of thrusters.Thruster to add, driven by Gazebo's Thruster system.
+        """
         inertia = self.inertia
         parts = []
         for b in self.boxes:
@@ -221,7 +231,7 @@ class Vehicle:
       <inertia>{"".join(f"<{k}>{v:.6f}</{k}>" for k, v in inertia.items())}</inertia>
     </inertial>
     {"".join(parts)}
-  </link>
+  </link>{thruster_sdf(thrusters, self.com, name, self.rho) if thrusters else ""}
   <plugin filename="gz-sim-hydrodynamics-system" name="gz::sim::systems::Hydrodynamics">
     <link_name>base_link</link_name>
     <water_density>{self.rho}</water_density>

@@ -31,7 +31,9 @@ from launch.actions import (
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
+import yaml
 from launch_ros.actions import Node
+from rov_physics_sim import thrusters as thruster_model
 from rov_physics_sim import world as pool_world
 from rov_physics_sim.vehicle import Vehicle
 
@@ -54,26 +56,73 @@ def _setup(context):
     mesh = os.path.join(
         share, vehicle.config.get("visual", {}).get("mesh", "meshes/rov_visual.stl")
     )
+    # Thrusters (M2): one layout file shared with the allocator.
+    use_thrusters = arg("thrusters") == "true"
+    thrusters_cfg = arg("thrusters_config") or os.path.join(
+        get_package_share_directory("rov_thrust_allocator"), "config", "thrusters.yaml"
+    )
+    thrusters = thruster_model.load(thrusters_cfg) if use_thrusters else []
+
     model = vehicle.sdf(
         pose=pose,
         mesh_uri=f"file://{mesh}" if os.path.exists(mesh) else None,
         show_volumes=arg("show_volumes") == "true",
+        thrusters=thrusters,
     )
     sdf = pool_world.world_sdf(
         pool, model, station=arg("station"), water_density=vehicle.rho
     )
 
-    world_file = os.path.join(
-        tempfile.mkdtemp(prefix="rov_physics_sim_"), "rov_world.sdf"
-    )
+    out_dir = tempfile.mkdtemp(prefix="rov_physics_sim_")
+    world_file = os.path.join(out_dir, "rov_world.sdf")
     with open(world_file, "w") as f:
         f.write(sdf)
+
+    # The bridge config: the static topics plus one thrust command per thruster.
+    with open(os.path.join(share, "config", "bridge.yaml")) as f:
+        bridge = yaml.safe_load(f) + thruster_model.bridge_entries(thrusters)
+    bridge_file = os.path.join(out_dir, "bridge.yaml")
+    with open(bridge_file, "w") as f:
+        yaml.safe_dump(bridge, f)
+
+    thruster_nodes = []
+    if use_thrusters:
+        thruster_nodes = [
+            # Kenley's allocator, exactly as the real ROV would run it
+            Node(
+                package="rov_thrust_allocator",
+                executable="thrust_allocator_node",
+                parameters=[thrusters_cfg, {"use_sim_time": True}],
+                output="screen",
+            ),
+            # The ESCs and thrusters: PWM in, thrust in Gazebo out
+            Node(
+                package=PKG,
+                executable="esc_sim",
+                parameters=[
+                    {
+                        "thrusters_config": thrusters_cfg,
+                        "vehicle_config": vehicle_cfg,
+                        "use_sim_time": True,
+                    }
+                ],
+                output="screen",
+            ),
+        ]
 
     gz_args = ("-r -s " if arg("headless") == "true" else "-r ") + world_file
     return [
         LogInfo(
-            msg=f"World written to {world_file} (station {arg('station')}, ROV at {pose[:3]})"
+            msg=f"World written to {world_file} (station {arg('station')}, ROV at {pose[:3]}, "
+            f"{len(thrusters)} thrusters)"
         ),
+        Node(
+            package="ros_gz_bridge",
+            executable="parameter_bridge",
+            parameters=[{"config_file": bridge_file, "use_sim_time": True}],
+            output="screen",
+        ),
+        *thruster_nodes,
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(
                 os.path.join(
@@ -88,7 +137,6 @@ def _setup(context):
 
 
 def generate_launch_description():
-    share = get_package_share_directory(PKG)
     zenoh = os.environ.get("RMW_IMPLEMENTATION", "") == "rmw_zenoh_cpp"
 
     return LaunchDescription(
@@ -122,6 +170,16 @@ def generate_launch_description():
                 "pool_config", default_value="", description="Override config/pool.yaml"
             ),
             DeclareLaunchArgument(
+                "thrusters",
+                default_value="true",
+                description="Add the thrusters, the thrust allocator and the ESC stand-in",
+            ),
+            DeclareLaunchArgument(
+                "thrusters_config",
+                default_value="",
+                description="Override rov_thrust_allocator's config/thrusters.yaml",
+            ),
+            DeclareLaunchArgument(
                 "foxglove",
                 default_value="true",
                 description="Start a Foxglove bridge. Set false when the team's infrastructure container runs one",
@@ -143,17 +201,6 @@ def generate_launch_description():
                 condition=IfCondition(LaunchConfiguration("zenoh_router")),
             ),
             OpaqueFunction(function=_setup),
-            Node(
-                package="ros_gz_bridge",
-                executable="parameter_bridge",
-                parameters=[
-                    {
-                        "config_file": os.path.join(share, "config", "bridge.yaml"),
-                        "use_sim_time": True,
-                    }
-                ],
-                output="screen",
-            ),
             Node(
                 package="foxglove_bridge",
                 executable="foxglove_bridge",

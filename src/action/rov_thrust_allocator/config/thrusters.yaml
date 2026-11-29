@@ -1,0 +1,70 @@
+# Thruster layout and limits: the one source of truth for the allocator (this package) and the
+# physics sim (rov_physics_sim builds its thrusters from this file too).
+#
+# Frame: base_link, x forward, y left, z up. position is from the centre of gravity (m).
+# direction is the way the thruster pushes the VEHICLE at a positive command.
+#
+# Layout and numbers: Kenley's "6-Thruster Vectored ROV Control" doc (Nov 2026), section 4, as
+# written. Known differences from the hardware, to resolve with Mech and Electrical:
+# - Mech's assembly (Nov 2026) has only the 4 vectored corner thrusters (Blu-Thrust Z80, 45 deg
+#   mounts). T5 and T6 are not in the CAD yet. To try the 4-thruster frame, delete T5 and T6
+#   from thruster_names.
+# - Horizontal positions and axes are measured from Mech's assembly STEP (Nov 28 2026): shroud
+#   centres on a 479 x 479 mm square (677 mm diagonal), axes at 45 deg, tangential. Assembly +X is
+#   taken as forward and +Z as up. z = 0 assumes the thrusters sit at the CG's height; in the CAD
+#   they are ~105 mm below the frame's centre, so update z once Mech has a CG.
+#   Three Z80s are tilted 2.8-3.8 deg nose-down in the CAD, likely a loose mate; modelled level.
+# - T5/T6 positions are still Kenley's.
+# - Limits are Kenley's 40 N / 32 N. Blu-Sub rates the Z80 (170 KV) at 5.3 kgf (52 N) forward and
+#   4.6 kgf (45 N) reverse at 24 V; the real limits depend on the supply voltage we pick.
+# - Push direction depends on each propeller's handedness (CW/CCW), still TBD with Mech.
+
+thrust_allocator_node:
+  ros__parameters:
+    thruster_names: [T1_front_left, T2_front_right, T3_rear_left, T4_rear_right, T5_vert_left, T6_vert_right]
+
+    # global: Kenley's doc, one scale factor for all thrusters when any saturates.
+    # per_group: horizontal and vertical thrusters scale separately, so a hard yaw or surge
+    #            does not also weaken depth hold.
+    desaturation: global
+    watchdog_timeout: 0.25  # s without a /rov/cmd_wrench before the thrusters are zeroed
+
+    # 4 horizontal vectored thrusters at +-45 deg
+    T1_front_left:
+      position: [0.2393, 0.2395, 0.0]
+      direction: [0.70710678, -0.70710678, 0.0]
+      max_forward_thrust: 40.0
+      max_reverse_thrust: 32.0
+      group: horizontal
+    T2_front_right:
+      position: [0.2392, -0.2401, 0.0]
+      direction: [0.70710678, 0.70710678, 0.0]
+      max_forward_thrust: 40.0
+      max_reverse_thrust: 32.0
+      group: horizontal
+    T3_rear_left:
+      position: [-0.2388, 0.2397, 0.0]
+      direction: [-0.70710678, -0.70710678, 0.0]
+      max_forward_thrust: 40.0
+      max_reverse_thrust: 32.0
+      group: horizontal
+    T4_rear_right:
+      position: [-0.2397, -0.2392, 0.0]
+      direction: [-0.70710678, 0.70710678, 0.0]
+      max_forward_thrust: 40.0
+      max_reverse_thrust: 32.0
+      group: horizontal
+
+    # 2 vertical thrusters along z
+    T5_vert_left:
+      position: [0.0, 0.18, 0.0]
+      direction: [0.0, 0.0, 1.0]
+      max_forward_thrust: 40.0
+      max_reverse_thrust: 32.0
+      group: vertical
+    T6_vert_right:
+      position: [0.0, -0.18, 0.0]
+      direction: [0.0, 0.0, 1.0]
+      max_forward_thrust: 40.0
+      max_reverse_thrust: 32.0
+      group: vertical

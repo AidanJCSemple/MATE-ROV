@@ -5,8 +5,9 @@ real gravity, buoyancy and hydrodynamic damping, in a model of the competition d
 
 It is separate from `rov_gazebo_sim`, the velocity-controlled Nav2 demo, which stays untouched.
 
-Status: M1 in progress. The ROV floats, trims and can be dropped at any of the launch-station
-layouts. Thrusters come in M2. Mass properties are placeholders until Mech's numbers arrive.
+Status: M2 in progress. The ROV floats and trims, and flies on thrusters driven by Kenley's thrust
+allocator (`rov_thrust_allocator`), from the keyboard or a scripted demo. Mass properties are
+placeholders until Mech's numbers arrive.
 
 ## Prerequisites
 
@@ -27,7 +28,7 @@ In a terminal inside the container:
 
 ```bash
 cd /workspace
-colcon build --packages-select rov_physics_sim
+colcon build --packages-up-to rov_physics_sim
 source install/setup.bash
 ros2 launch rov_physics_sim sim.launch.py headless:=true
 ```
@@ -39,6 +40,8 @@ ros2 launch rov_physics_sim sim.launch.py headless:=true
 | `spawn_z` | from `pool.yaml` (0) | Spawn height of the ROV's centre; e.g. `-1.0` to drop it in submerged |
 | `show_volumes` | `false` | Draw the buoyancy boxes in the Gazebo GUI |
 | `vehicle_config`, `pool_config` | packaged files | Use another `vehicle.yaml` or `pool.yaml` |
+| `thrusters` | `true` | Add the thrusters, the thrust allocator and the ESC stand-in |
+| `thrusters_config` | `rov_thrust_allocator`'s `config/thrusters.yaml` | Use another thruster layout |
 | `foxglove` | `true` | Start a Foxglove bridge |
 | `foxglove_port` | `8766` | Its port. 8765 belongs to the team's infrastructure container and `rov_gazebo_sim` |
 | `zenoh_router` | `true` under Zenoh | Start a Zenoh router (the team's middleware) |
@@ -47,8 +50,31 @@ ros2 launch rov_physics_sim sim.launch.py headless:=true
 
 1. Open Foxglove, click **Open connection**, choose **Foxglove WebSocket**.
 2. Enter `ws://localhost:8766` and click Open.
-3. Add a **Plot** panel with `/sim/ground_truth.pose.pose.position.z` to watch the ROV settle,
-   or a **3D** panel with its display frame set to `world` to follow `base_link`.
+3. Add a **3D** panel with its display frame set to `base_link` (or `world`), and turn on
+   `/sim/thruster_markers`: one arrow per thruster showing the force it puts on the ROV.
+4. Add a **Plot** panel with `/sim/ground_truth.pose.pose.position.z` (depth) and
+   `/sim/thruster_force.data[0]` ... `[5]` (thrust per thruster, N).
+
+## Flying it
+
+The thruster chain is the real robot's, with Gazebo in place of the ESCs:
+
+```text
+/rov/cmd_wrench --> thrust_allocator_node --> /rov/thruster_pwm --> esc_sim --> Gazebo Thruster systems
+ (WrenchStamped)     (rov_thrust_allocator)     (1100-1900 us)                    (one per thruster)
+```
+
+In a second terminal in the container:
+
+```bash
+source install/setup.bash
+ros2 run rov_physics_sim wrench_teleop          # w/s surge, a/d sway, r/f heave, q/e yaw, 1-9 effort
+ros2 run rov_physics_sim wrench_teleop --demo   # scripted tour: dive, surge, sway, yaw, surface
+```
+
+The allocator zeroes the thrusters 0.25 s after the last command, as it will on the real ROV.
+The thruster layout and limits live in `src/action/rov_thrust_allocator/config/thrusters.yaml`,
+shared by the allocator and the sim, so both always agree on where the thrusters are.
 
 ## Topics
 
@@ -57,8 +83,10 @@ ros2 launch rov_physics_sim sim.launch.py headless:=true
 | `/clock` | `rosgraph_msgs/Clock` | Sim time |
 | `/sim/ground_truth` | `nav_msgs/Odometry` | True pose in `world` (surface at z = 0, up is +z) and body-frame velocity, 50 Hz. Same name as `rov_gazebo_sim` |
 | `/tf` | `tf2_msgs/TFMessage` | `world` -> `base_link` |
-
-Thruster commands (M2) are waiting on the real robot's interface from Controls / ROS infra.
+| `/rov/cmd_wrench` (subscribed) | `geometry_msgs/WrenchStamped` | Desired force and torque in `base_link`, to the allocator |
+| `/rov/thruster_normalized`, `/rov/thruster_pwm` | `std_msgs/Float64MultiArray`, `UInt16MultiArray` | The allocator's output, one value per thruster |
+| `/sim/thruster_force` | `std_msgs/Float64MultiArray` | Thrust per thruster (N), in `thruster_names` order |
+| `/sim/thruster_markers` | `visualization_msgs/MarkerArray` | Thrust arrows in `base_link`, 1 cm per newton |
 
 ## The world
 

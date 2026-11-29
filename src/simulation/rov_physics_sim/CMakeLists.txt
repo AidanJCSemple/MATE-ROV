@@ -26,14 +26,17 @@ install(
 )
 
 install(
-  PROGRAMS scripts/hydrostatics scripts/trim_check
+  PROGRAMS scripts/hydrostatics scripts/trim_check scripts/esc_sim scripts/wrench_teleop
   DESTINATION lib/${PROJECT_NAME}
 )
 
 if(BUILD_TESTING)
   find_package(ament_cmake_pytest REQUIRED)
   ament_add_pytest_test(test_model test/test_model.py
-    PYTHON_PATH ${CMAKE_CURRENT_SOURCE_DIR}
+    APPEND_ENV PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}
+  )
+  ament_add_pytest_test(test_thrusters test/test_thrusters.py
+    APPEND_ENV PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}
   )
 endif()
 

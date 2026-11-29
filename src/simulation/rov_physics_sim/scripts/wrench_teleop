@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+# Copyright (c) 2025-present WATonomous. All rights reserved.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+"""Fly the sim from the keyboard: publishes /rov/cmd_wrench for the thrust allocator.
+
+  w/s  surge forward/back     a/d  sway left/right
+  r/f  heave up/down          q/e  yaw left/right
+  1-9  effort (10-90 % of the force/torque below)
+  space  stop               x or Ctrl-C  quit
+
+Each key press holds its command for --hold seconds (default 0.5), and the wrench is republished
+at 20 Hz, so the allocator's 0.25 s watchdog stays fed. Run it in its own terminal:
+
+  ros2 run rov_physics_sim wrench_teleop
+  ros2 run rov_physics_sim wrench_teleop --demo     # scripted tour, no keyboard
+"""
+
+import argparse
+import select
+import sys
+import termios
+import time
+import tty
+
+import rclpy
+from geometry_msgs.msg import WrenchStamped
+
+FORCE = 60.0  # N at 100 % effort
+TORQUE = 10.0  # Nm at 100 % effort
+
+KEYS = {
+    "w": (1, 0, 0, 0),
+    "s": (-1, 0, 0, 0),
+    "a": (0, 1, 0, 0),
+    "d": (0, -1, 0, 0),
+    "r": (0, 0, 1, 0),
+    "f": (0, 0, -1, 0),
+    "q": (0, 0, 0, 1),
+    "e": (0, 0, 0, -1),
+}
+
+# (seconds, surge, sway, heave, yaw) as fractions of FORCE / TORQUE
+DEMO = [
+    (4, 0, 0, -0.6, 0),  # dive
+    (3, 0, 0, 0, 0),
+    (4, 0.5, 0, 0, 0),  # surge
+    (3, 0, 0, 0, 0),
+    (4, 0, 0.5, 0, 0),  # sway left
+    (3, 0, 0, 0, 0),
+    (4, 0, 0, 0, 0.5),  # yaw left
+    (3, 0, 0, 0, 0),
+    (4, 0.4, 0, 0, 0.3),  # arc
+    (3, 0, 0, 0, 0),
+    (6, 0, 0, 0.8, 0),  # surface
+]
+
+
+def wrench(node, pub, cmd, effort):
+    m = WrenchStamped()
+    m.header.stamp = node.get_clock().now().to_msg()
+    m.header.frame_id = "base_link"
+    m.wrench.force.x = cmd[0] * FORCE * effort
+    m.wrench.force.y = cmd[1] * FORCE * effort
+    m.wrench.force.z = cmd[2] * FORCE * effort
+    m.wrench.torque.z = cmd[3] * TORQUE * effort
+    pub.publish(m)
+
+
+def demo(node, pub):
+    for seconds, *cmd in DEMO:
+        print(f"surge {cmd[0]:+.1f}  sway {cmd[1]:+.1f}  heave {cmd[2]:+.1f}  yaw {cmd[3]:+.1f}")
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            wrench(node, pub, cmd, 1.0)
+            rclpy.spin_once(node, timeout_sec=0.05)
+
+
+def keyboard(node, pub, hold):
+    print(__doc__.split("\n\n")[1])
+    settings = termios.tcgetattr(sys.stdin)
+    cmd, effort, until = (0, 0, 0, 0), 0.5, 0.0
+    try:
+        tty.setcbreak(sys.stdin.fileno())
+        while rclpy.ok():
+            if select.select([sys.stdin], [], [], 0.05)[0]:
+                k = sys.stdin.read(1).lower()
+                if k in ("x", "\x03"):
+                    break
+                if k in KEYS:
+                    cmd, until = KEYS[k], time.monotonic() + hold
+                elif k == " ":
+                    cmd = (0, 0, 0, 0)
+                elif k.isdigit() and k != "0":
+                    effort = int(k) / 10
+                    print(f"effort {effort:.0%}")
+            if time.monotonic() > until:
+                cmd = (0, 0, 0, 0)
+            wrench(node, pub, cmd, effort)
+            rclpy.spin_once(node, timeout_sec=0)
+    finally:
+        termios.tcsetattr(sys.stdin, termios.TCSADRAIN, settings)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--demo", action="store_true", help="fly a scripted tour instead")
+    parser.add_argument("--hold", type=float, default=0.5, help="seconds each key press lasts")
+    args, ros_args = parser.parse_known_args()
+    rclpy.init(args=ros_args)
+    node = rclpy.create_node("wrench_teleop")
+    pub = node.create_publisher(WrenchStamped, "/rov/cmd_wrench", 10)
+    try:
+        demo(node, pub) if args.demo else keyboard(node, pub, args.hold)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        wrench(node, pub, (0, 0, 0, 0), 0)
+        node.destroy_node()
+        rclpy.try_shutdown()
+
+
+if __name__ == "__main__":
+    main()
